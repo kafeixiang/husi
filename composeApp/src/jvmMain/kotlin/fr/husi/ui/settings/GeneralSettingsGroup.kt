@@ -32,6 +32,7 @@ import fr.husi.resources.always_show_address_sum
 import fr.husi.resources.blurred_address
 import fr.husi.resources.bug_report
 import fr.husi.resources.center_focus_weak
+import fr.husi.resources.color_lens
 import fr.husi.resources.description
 import fr.husi.resources.developer_board
 import fr.husi.resources.developer_mode
@@ -49,6 +50,8 @@ import fr.husi.resources.service_mode_vpn
 import fr.husi.resources.show_direct_speed
 import fr.husi.resources.show_direct_speed_sum
 import fr.husi.resources.speed
+import fr.husi.resources.themed_top_bar
+import fr.husi.resources.themed_top_bar_summary
 import fr.husi.resources.traffic
 import fr.husi.resources.transform
 import fr.husi.resources.transgender
@@ -91,6 +94,20 @@ internal fun GeneralSettingsGroup(
         },
         appLanguage = appLanguage,
         onAppLanguageChange = { languageController.value = it },
+    )
+
+    val themedTopBarValue by DataStore.themedTopBar.collectAsStateWithLifecycle()
+    SwitchPreference(
+        value = themedTopBarValue,
+        onValueChange = { runOnIoDispatcher { DataStore.themedTopBar.set(it) } },
+        title = { Text(stringResource(Res.string.themed_top_bar)) },
+        icon = {
+            MaskedIcon(
+                Res.drawable.color_lens,
+                color = IconMaskColors.IconLightOrange,
+            )
+        },
+        summary = { Text(stringResource(Res.string.themed_top_bar_summary)) },
     )
 
     fun serviceModeText(mode: String): StringResource = when (mode) {

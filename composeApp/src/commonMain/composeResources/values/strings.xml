@@ -335,4 +335,6 @@
     <string name="ikev2_transport">Transport</string>
     <string name="ikev2_local_address">Local address</string>
     <string name="ikev2_remote_address">Remote address</string>
+    <string name="themed_top_bar">Themed Top Bar</string>
+    <string name="themed_top_bar_summary">Let the top bar dance with the theme</string>
 </resources>
