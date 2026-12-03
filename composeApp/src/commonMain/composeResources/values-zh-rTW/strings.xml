@@ -202,4 +202,8 @@
     <string name="openvpn_authentication">OpenVPN 驗證</string>
     <string name="later">稍後</string>
     <string name="auth_verifying">驗證中…</string>
+    <string name="protocol_param">協定參數</string>
+    <string name="obfs">混淆</string>
+    <string name="obfs_param">混淆參數</string>
+    <string name="udp">UDP 轉送</string>
 </resources>
