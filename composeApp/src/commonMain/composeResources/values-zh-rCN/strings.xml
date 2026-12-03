@@ -321,4 +321,6 @@
     <string name="ikev2_remote_address">远端地址</string>
     <string name="themed_top_bar">浮光跃彩</string>
     <string name="themed_top_bar_summary">让顶部工具栏随主题灵动起舞</string>
+    <string name="mieru_provider">Mieru 提供程序</string>
+    <string name="handshake_mode">握手模式</string>
 </resources>
