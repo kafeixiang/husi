@@ -160,6 +160,7 @@ object SagerDatabase_Migration_27_28 : Migration(27, 28) {
 
 private val FORK_PROXY_ENTITY_COLUMNS = listOf(
     "ssrBean",
+    "trojanGoBean",
     "ikev2Bean",
     "customPluginBean",
 )

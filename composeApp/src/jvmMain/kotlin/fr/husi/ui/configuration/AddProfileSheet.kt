@@ -52,6 +52,7 @@ import fr.husi.resources.action_ssr
 import fr.husi.resources.action_sstp
 import fr.husi.resources.action_tailcat
 import fr.husi.resources.action_trojan
+import fr.husi.resources.action_trojan_go
 import fr.husi.resources.action_trusttunnel
 import fr.husi.resources.action_tuic
 import fr.husi.resources.action_vless
@@ -103,6 +104,7 @@ private val profileTypeSections = listOf(
             ProfileTypeEntry(Res.string.action_vmess, ProxyEntity.TYPE_VMESS),
             ProfileTypeEntry(Res.string.action_vless, ProxyEntity.TYPE_VLESS),
             ProfileTypeEntry(Res.string.action_trojan, ProxyEntity.TYPE_TROJAN),
+            ProfileTypeEntry(Res.string.action_trojan_go, ProxyEntity.TYPE_TROJAN_GO),
             ProfileTypeEntry(Res.string.action_mieru, ProxyEntity.TYPE_MIERU),
             ProfileTypeEntry(Res.string.action_naive, ProxyEntity.TYPE_NAIVE),
             ProfileTypeEntry(Res.string.action_hysteria, ProxyEntity.TYPE_HYSTERIA),

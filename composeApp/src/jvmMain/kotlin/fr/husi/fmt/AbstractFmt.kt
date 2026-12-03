@@ -66,6 +66,7 @@ import fr.husi.fmt.singbox.SingBoxConstants.TYPE_SSH
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_SSTP_CLIENT
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_TAILCAT
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_TROJAN
+import fr.husi.fmt.singbox.SingBoxConstants.TYPE_TROJAN_GO
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_TUIC
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_VLESS
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_VMESS
@@ -95,6 +96,9 @@ import fr.husi.fmt.tailscale.TailscaleBean
 import fr.husi.fmt.tailscale.buildSingBoxEndpointTailscaleBean
 import fr.husi.fmt.tailscale.buildSingBoxOutboundTailcatBean
 import fr.husi.fmt.tailscale.parseTailcatOutbound
+import fr.husi.fmt.trojan_go.TrojanGoBean
+import fr.husi.fmt.trojan_go.buildSingBoxOutboundTrojanGoBean
+import fr.husi.fmt.trojan_go.parseTrojanGoOutbound
 import fr.husi.fmt.trojan.TrojanBean
 import fr.husi.fmt.trusttunnel.TrustTunnelBean
 import fr.husi.fmt.trusttunnel.buildSingBoxOutboundTrustTunnelBean
@@ -249,6 +253,8 @@ suspend fun buildSingBoxOutbound(bean: AbstractBean): String = when (bean) {
 
     is MieruBean ->
         buildSingBoxOutboundMieruBean(bean).apply { tag = bean.name }.toJsonStringKxs()
+    is TrojanGoBean ->
+        kxs.encodeToString(buildSingBoxOutboundTrojanGoBean(bean).apply { tag = bean.name })
     is TrustTunnelBean ->
         kxs.encodeToString(buildSingBoxOutboundTrustTunnelBean(bean).apply { tag = bean.name })
 
@@ -333,6 +339,8 @@ fun parseOutbound(json: JSONMap): AbstractBean? = when (json["type"].toString())
     TYPE_NAIVE -> parseNaiveOutbound(json)
 
     TYPE_MIERU -> parseMieruOutbound(json)
+
+    TYPE_TROJAN_GO, "trojango" -> parseTrojanGoOutbound(json)
 
     else -> null
 }

@@ -30,6 +30,7 @@ object SingBoxConstants {
     const val TYPE_SOCKS = "socks"
     const val TYPE_SSH = "ssh"
     const val TYPE_TROJAN = "trojan"
+    const val TYPE_TROJAN_GO = "trojan-go"
     const val TYPE_TUIC = "tuic"
     const val TYPE_JUICITY = "juicity"
     const val TYPE_MIERU = "mieru"
