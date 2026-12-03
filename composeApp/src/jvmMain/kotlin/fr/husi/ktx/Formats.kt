@@ -220,7 +220,7 @@ suspend fun parseProxies(text: String, allowHusiLinks: Boolean = true): List<Abs
                 }
             }
 
-            "mierus" -> {
+            "mieru", "mierus" -> {
                 Logs.d("Try parse Mieru link: $this")
                 runCatching {
                     entities.add(parseMieru(this))
