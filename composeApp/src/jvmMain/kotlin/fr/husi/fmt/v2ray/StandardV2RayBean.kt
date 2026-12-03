@@ -251,14 +251,24 @@ abstract class StandardV2RayBean : AbstractBean() {
 
     override fun applyFeatureSettings(other: AbstractBean) {
         if (other !is StandardV2RayBean) return
-        other.allowInsecure = allowInsecure
-        other.disableSNI = disableSNI
-        other.utlsFingerprint = utlsFingerprint
-        other.packetEncoding = packetEncoding
-        other.ech = ech
-        other.echConfig = echConfig
-        other.fragment = fragment
-        other.fragmentFallbackDelay = fragmentFallbackDelay
+        if (allowInsecure) other.allowInsecure = true
+        if (disableSNI) other.disableSNI = true
+        if (utlsFingerprint.isNotBlank() && other.utlsFingerprint.isBlank()) {
+            other.utlsFingerprint = utlsFingerprint
+        }
+        if (packetEncoding != 0 && other.packetEncoding == 0) {
+            other.packetEncoding = packetEncoding
+        }
+        if (ech) other.ech = true
+        if (echConfig.isNotBlank() && other.echConfig.isBlank()) {
+            other.echConfig = echConfig
+        }
+        if (fragment.isNotBlank() && other.fragment.isBlank()) {
+            other.fragment = fragment
+        }
+        if (fragmentFallbackDelay != "500ms" && other.fragmentFallbackDelay == "500ms") {
+            other.fragmentFallbackDelay = fragmentFallbackDelay
+        }
     }
 
     protected fun validateTLSSettings(
