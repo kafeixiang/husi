@@ -19,6 +19,7 @@ replace (
 
 require (
 	github.com/coder/websocket v1.8.15
+	github.com/enfein/mieru/v3 v3.38.2
 	github.com/exclavenetwork/sing-juicity v0.3.1
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/google/licensecheck v0.3.1
