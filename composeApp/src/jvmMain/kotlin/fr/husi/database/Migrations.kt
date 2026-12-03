@@ -77,6 +77,7 @@ class SagerDatabase_Migration_22_23 : AutoMigrationSpec
 
 private val FORK_PROXY_ENTITY_COLUMNS = listOf(
     "ssrBean",
+    "trojanGoBean",
     "customPluginBean",
 )
 
