@@ -18,6 +18,8 @@ replace (
 
 require (
 	github.com/coder/websocket v1.8.15
+	github.com/deatil/go-cryptobin v1.1.1029
+	github.com/emmansun/gmsm v0.45.7
 	github.com/exclavenetwork/sing-juicity v0.4.0-beta.4
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/google/licensecheck v0.3.1
@@ -46,6 +48,7 @@ require (
 	github.com/xchacha20-poly1305/sing-trusttunnel v0.4.0-beta.3.0.20261221071530-d817664099a9
 	github.com/xchacha20-poly1305/stunuri-go v0.2.0
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb
+	golang.org/x/crypto v0.62.0
 	golang.org/x/exp/collection v0.0.0-20261201173642-769317750722
 	golang.org/x/mod v0.43.0
 	golang.org/x/net v0.65.0
@@ -174,7 +177,6 @@ require (
 	go.uber.org/zap v1.28.0 // indirect
 	go.uber.org/zap/exp v0.3.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/time v0.16.0 // indirect

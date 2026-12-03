@@ -339,6 +339,10 @@
     <string name="netbird_reload">重新加载状态</string>
     <string name="netbird_status_ended">NetBird 状态连接已断开</string>
     <string name="netbird_local_login_required">请在运行 Husi core 的设备上打开登录页面，或使用设置密钥。</string>
+    <string name="protocol_param">协议参数</string>
+    <string name="obfs">混淆</string>
+    <string name="obfs_param">混淆参数</string>
     <string name="themed_top_bar">浮光跃彩</string>
     <string name="themed_top_bar_summary">让顶部工具栏随主题灵动起舞</string>
+    <string name="udp">UDP 转发</string>
 </resources>

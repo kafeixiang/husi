@@ -38,10 +38,14 @@ github.com/database64128/tfo-go/v2 v2.4.2 h1:qpOgakBbvU0gqCZG4eL9q40OvKr/jAItkmk
 github.com/database64128/tfo-go/v2 v2.4.2/go.mod h1:HPaLO89zsw0N8UHdscSr+ReLArAgt+Oc/AYC8rolC2k=
 github.com/dblohm7/wingoes v0.0.0-20260526185140-fb298caac7ca h1:h1Awca4lQOspNR/2eeo04Ricn5NixDX9mb17WSAgLhQ=
 github.com/dblohm7/wingoes v0.0.0-20260526185140-fb298caac7ca/go.mod h1:2TGl1jRJrRpbzykmg7asHm3h08TqutUgQqY5v9k/g3c=
+github.com/deatil/go-cryptobin v1.1.1029 h1:+YAaeKA28DDaoYkTpMTntoHMonQoxTsdoyMbXEbiyuk=
+github.com/deatil/go-cryptobin v1.1.1029/go.mod h1:Mk2d+yrDOf/eKKieDjxuXQXFMIL9zoQ9V8JOaZAeSWc=
 github.com/dgryski/go-camellia v0.0.0-20191119043421-69a8a13fb23d h1:CPqTNIigGweVPT4CYb+OO2E6XyRKFOmvTHwWRLgCAlE=
 github.com/dgryski/go-camellia v0.0.0-20191119043421-69a8a13fb23d/go.mod h1:QX5ZVULjAfZJux/W62Y91HvCh9hyW6enAwcrrv/sLj0=
 github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
+github.com/emmansun/gmsm v0.45.7 h1:OAewy/AO+/Be7T3FVjuwjfs5AlsTuzcayKcJ3nBXUmI=
+github.com/emmansun/gmsm v0.45.7/go.mod h1:9eVFmkQ4KZv2xlReaZ5M3LHo7f28nkS5vH5OrwUnSN0=
 github.com/envoyproxy/go-control-plane v0.9.0/go.mod h1:YTl/9mNaCwkRvm6d1a2C3ymFceY/DCBVvsKhRF0iEA4=
 github.com/envoyproxy/go-control-plane v0.9.4/go.mod h1:6rpuAdCZL397s3pYoYcLgu1mIlRU8Am5FuJP05cCM98=
 github.com/envoyproxy/protoc-gen-validate v0.1.0/go.mod h1:iSmxcyjqTsJpI2R4NaDN7+kN2VEUnK/pcBlmesArF7c=

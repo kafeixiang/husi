@@ -11,4 +11,5 @@ const (
 	TypeAnchor      = "anchor"
 	TypeProtect     = "protect"
 	TypePlugin      = "plugin"
+	TypeSSR         = "ssr"
 )
