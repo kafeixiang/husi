@@ -337,6 +337,7 @@
     <string name="obfs">Obfuscation</string>
     <string name="obfs_param">Obfuscation Parameter</string>
     <string name="action_ssr" translatable="false">ShadowsocksR</string>
+    <string name="action_trojan_go" translatable="false">Trojan-Go</string>
     <string name="mieru_provider">Mieru Provider</string>
     <string name="handshake_mode">Handshake Mode</string>
     <string name="udp" translatable="false">UDP</string>
