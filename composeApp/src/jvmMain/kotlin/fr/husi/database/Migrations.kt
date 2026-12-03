@@ -74,3 +74,42 @@ class SagerDatabase_Migration_14_15 : AutoMigrationSpec
     ),
 )
 class SagerDatabase_Migration_22_23 : AutoMigrationSpec
+
+private val FORK_PROXY_ENTITY_COLUMNS = listOf(
+    "ssrBean",
+    "ikev2Bean",
+    "customPluginBean",
+)
+
+private suspend fun ensureForkProxyEntityColumns(connection: SQLiteConnection) {
+    val existing = mutableSetOf<String>()
+    connection.prepare("PRAGMA table_info(`proxy_entities`)").use { statement ->
+        while (statement.step()) {
+            existing.add(statement.getText(1))
+        }
+    }
+    for (column in FORK_PROXY_ENTITY_COLUMNS) {
+        if (column !in existing) {
+            connection.execSQL("ALTER TABLE `proxy_entities` ADD COLUMN `$column` BLOB DEFAULT NULL")
+        }
+    }
+}
+
+object SagerDatabase_Migration_25_28 : Migration(25, 28) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        ensureForkProxyEntityColumns(connection)
+    }
+}
+
+object SagerDatabase_Migration_26_28 : Migration(26, 28) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        ensureForkProxyEntityColumns(connection)
+    }
+}
+
+object SagerDatabase_Migration_27_28 : Migration(27, 28) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        ensureForkProxyEntityColumns(connection)
+    }
+}
+
