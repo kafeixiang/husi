@@ -114,21 +114,33 @@ object OpenOnlineConfigUpdater : GroupUpdater() {
             restrictedTls = true,
             pinnedSha256 = certSha256,
         )
-        val oocResponse: OOCResponse = try {
-            withHttpDeadline(HTTP_TIMEOUT) {
+        val [oocResponse, headers] = try {
+            val response = withHttpDeadline(HTTP_TIMEOUT) {
                 resolveOpenOnlineConfigApi().fetch(
                     url = targetUrl,
                     userAgent = buildUserAgent(subscription.customUserAgent),
                     authorization = authorization,
                     options = options,
                 )
-            }.requireOkBody()
+            }
+            response.requireOkBody() to response.headers()
         } catch (e: SerializationException) {
             Logs.e("OOC response parse failed", e)
             error(repository.getString(Res.string.ooc_subscription_token_invalid))
         } catch (e: IllegalArgumentException) {
             Logs.e("OOC response parse failed", e)
             error(repository.getString(Res.string.ooc_subscription_token_invalid))
+        }
+
+        val profileTitleHeader = headers["profile-title"] ?: headers["subscription-title"]
+        val contentDispositionHeader = headers["content-disposition"]
+        val extractedTitle = SubscriptionTitleExtractor.extractTitle(
+            profileTitleHeader,
+            contentDispositionHeader,
+            null,
+        )
+        if (!extractedTitle.isNullOrBlank()) {
+            proxyGroup.name = extractedTitle
         }
 
         val protocols = oocResponse.protocols
