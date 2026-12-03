@@ -3,6 +3,7 @@ package fr.husi.group
 import fr.husi.database.ProxyGroup
 import fr.husi.database.SubscriptionBean
 import fr.husi.fmt.AbstractBean
+import fr.husi.fmt.clash.parseClashConfig
 import fr.husi.fmt.hysteria.parseHysteria1Json
 import fr.husi.fmt.openconnect.parseOpenConnectConfig
 import fr.husi.fmt.openvpn.looksLikeOpenVPNConfig
@@ -100,6 +101,26 @@ object RawUpdater : GroupUpdater() {
 
         val proxies = mutableListOf<AbstractBean>()
 
+        val trimmed = text.trimStart()
+        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+            try {
+                val element = kxs.parseToJsonElement(text)
+                if (element is JsonPrimitive) error("unexpected JSON primitive")
+                parseJSON(element).takeIf { it.isNotEmpty() }?.let { return it }
+            } catch (e: Exception) {
+                Logs.w(e)
+            }
+        }
+
+        parseClashConfig(text)?.let { beans ->
+            val hasFileName = fileName.isNotBlank()
+            if (hasFileName) {
+                val cleanName = fileName.removeSuffix(".yaml").removeSuffix(".yml").removeSuffix(".json")
+                if (beans.size == 1) beans[0].name = cleanName
+            }
+            return beans
+        }
+
         runCatching {
             parseOpenConnectConfig(text)
         }.onSuccess { bean ->
@@ -130,20 +151,20 @@ object RawUpdater : GroupUpdater() {
             }
         }
 
-        val trimmed = text.trimStart()
-        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-            try {
-                val element = kxs.parseToJsonElement(text)
-                if (element is JsonPrimitive) error("unexpected JSON primitive")
-                parseJSON(element).takeIf { it.isNotEmpty() }?.let { return it }
-            } catch (e: Exception) {
-                Logs.w(e)
-            }
-        }
-
         if (!text.contains("://")) {
             try {
-                parseProxies(text.b64DecodeToString(), allowHusiLinks)
+                val decoded = text.b64DecodeToString()
+                val decodedTrimmed = decoded.trimStart()
+                if (decodedTrimmed.startsWith("{") || decodedTrimmed.startsWith("[")) {
+                    runCatching {
+                        val element = kxs.parseToJsonElement(decoded)
+                        if (element !is JsonPrimitive) {
+                            parseJSON(element).takeIf { it.isNotEmpty() }?.let { return it }
+                        }
+                    }
+                }
+                parseClashConfig(decoded)?.let { return it }
+                parseProxies(decoded, allowHusiLinks)
                     .takeIf { it.isNotEmpty() }?.let { return it }
             } catch (e: Exception) {
                 Logs.w(e)
