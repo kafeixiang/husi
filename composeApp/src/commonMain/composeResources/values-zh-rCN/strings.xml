@@ -316,8 +316,12 @@
     <string name="terminal_copied_by_program">远程程序已复制</string>
     <string name="terminal_paste_unsafe_title">粘贴此文本？</string>
     <string name="terminal_paste_unsafe_message">包含换行或转义序列，可能会直接执行命令。</string>
+    <string name="protocol_param">协议参数</string>
+    <string name="obfs">混淆</string>
+    <string name="obfs_param">混淆参数</string>
     <string name="themed_top_bar">浮光跃彩</string>
     <string name="themed_top_bar_summary">让顶部工具栏随主题灵动起舞</string>
     <string name="mieru_provider">Mieru 提供程序</string>
     <string name="handshake_mode">握手模式</string>
+    <string name="udp">UDP 转发</string>
 </resources>
