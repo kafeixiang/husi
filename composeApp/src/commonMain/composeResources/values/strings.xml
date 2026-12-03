@@ -359,4 +359,6 @@
     <string name="netbird_reload">Reload status</string>
     <string name="netbird_status_ended">NetBird status disconnected</string>
     <string name="netbird_local_login_required">Open the login page on the device running Husi core, or use a Setup Key.</string>
+    <string name="themed_top_bar">Themed Top Bar</string>
+    <string name="themed_top_bar_summary">Let the top bar dance with the theme</string>
 </resources>
