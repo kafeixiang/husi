@@ -80,14 +80,27 @@ object SIP008Updater : GroupUpdater() {
                 // Strict !!!
                 restrictedTls = true,
             )
-            sip008Response = withHttpDeadline(HTTP_TIMEOUT) {
+            val response = withHttpDeadline(HTTP_TIMEOUT) {
                 resolveSIP008Api().fetch(
                     url = url.withoutCredentials(),
                     userAgent = buildUserAgent(subscription.customUserAgent),
                     authorization = authorization,
                     options = options,
                 )
-            }.requireOkBody()
+            }
+            sip008Response = response.requireOkBody()
+
+            val headers = response.headers()
+            val profileTitleHeader = headers["profile-title"] ?: headers["subscription-title"]
+            val contentDispositionHeader = headers["content-disposition"]
+            val extractedTitle = SubscriptionTitleExtractor.extractTitle(
+                profileTitleHeader,
+                contentDispositionHeader,
+                null,
+            )
+            if (!extractedTitle.isNullOrBlank()) {
+                proxyGroup.name = extractedTitle
+            }
         }
 
         subscription.bytesUsed = sip008Response.bytesUsed ?: -1
