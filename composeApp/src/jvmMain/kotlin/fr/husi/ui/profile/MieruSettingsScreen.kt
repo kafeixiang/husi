@@ -21,6 +21,7 @@ import fr.husi.resources.Res
 import fr.husi.resources.compare_arrows
 import fr.husi.resources.directions_boat
 import fr.husi.resources.emoji_symbols
+import fr.husi.resources.handshake_mode
 import fr.husi.resources.high
 import fr.husi.resources.low
 import fr.husi.resources.middle
@@ -61,7 +62,7 @@ fun MieruSettingsScreen(
         MieruSettingsViewModel()
     }
 
-    ProfileSettingsScreenScaffold(
+    ProfileSettingsScreenScaffold<MieruBean>(
         title = Res.string.profile_config,
         viewModel = viewModel,
         onResult = onResult,
@@ -75,8 +76,6 @@ private fun LazyListScope.mieruSettings(
     uiState: MieruUiState,
     viewModel: MieruSettingsViewModel,
 ) {
-    val protocols = listOf("TCP", "UDP")
-
     preferenceGroup {
         item("name", PreferenceType.TEXT_FIELD) {
             TextFieldPreference(
@@ -118,27 +117,24 @@ private fun LazyListScope.mieruSettings(
         }
         item("server_port", PreferenceType.TEXT_FIELD) {
             TextFieldPreference(
-                value = uiState.port,
-                onValueChange = { viewModel.setPort(it) },
+                value = uiState.ports,
+                onValueChange = { viewModel.setPorts(it) },
                 title = { Text(stringResource(Res.string.server_port)) },
-                textToValue = { it.toIntOrNull() ?: 443 },
+                textToValue = { it },
                 icon = {
                     MaskedIcon(
                         Res.drawable.directions_boat,
                         color = IconMaskColors.IconLightOrange,
                     )
                 },
-                summary = { Text(contentOrUnset(uiState.port)) },
-                valueToText = { it.toString() },
-                textField = { state, onOk ->
-                    UIntegerTextField(state, onOk)
-                },
+                summary = { Text(contentOrUnset(uiState.ports)) },
+                valueToText = { it },
             )
         }
         item("protocol", PreferenceType.LIST) {
             ListPreference(
                 value = uiState.protocol,
-                values = protocols,
+                values = listOf(MieruBean.PROTOCOL_TCP, MieruBean.PROTOCOL_UDP),
                 onValueChange = { viewModel.setProtocol(it) },
                 title = { Text(stringResource(Res.string.protocol)) },
                 icon = {
@@ -199,6 +195,14 @@ private fun LazyListScope.mieruSettings(
                 )
             }
         }
+        fun muxSummary(level: Int): StringResource = when (level) {
+            0 -> Res.string.outbound_default
+            1 -> Res.string.low
+            2 -> Res.string.middle
+            3 -> Res.string.high
+            4 -> Res.string.off
+            else -> Res.string.not_set
+        }
         item("mux_preference", PreferenceType.LIST) {
             ListPreference(
                 value = uiState.muxNumber,
@@ -212,29 +216,32 @@ private fun LazyListScope.mieruSettings(
                         shape = IconMaskShapes.route(),
                     )
                 },
-                summary = {
-                    val muxSummary: StringResource = when (uiState.muxNumber) {
-                        0 -> Res.string.outbound_default
-                        1 -> Res.string.low
-                        2 -> Res.string.middle
-                        3 -> Res.string.high
-                        4 -> Res.string.off
-                        else -> Res.string.not_set
-                    }
-                    Text(stringResource(muxSummary))
-                },
+                summary = { Text(stringResource(muxSummary(uiState.muxNumber))) },
                 type = ListPreferenceType.DROPDOWN_MENU,
-                valueToText = {
-                    val muxSummary: StringResource = when (it) {
-                        0 -> Res.string.outbound_default
-                        1 -> Res.string.low
-                        2 -> Res.string.middle
-                        3 -> Res.string.high
-                        4 -> Res.string.off
-                        else -> Res.string.not_set
-                    }
-                    AnnotatedString(stringResource(muxSummary))
+                valueToText = { AnnotatedString(stringResource(muxSummary(it))) },
+            )
+        }
+        fun handshakeSummary(mode: Int): String = when (mode) {
+            0 -> "DEFAULT"
+            1 -> "STANDARD (1-RTT)"
+            2 -> "NO_WAIT (0-RTT)"
+            else -> "UNKNOWN"
+        }
+        item("handshake_mode", PreferenceType.LIST) {
+            ListPreference(
+                value = uiState.handshakeMode,
+                values = intListN(3),
+                onValueChange = { viewModel.setHandshakeMode(it) },
+                title = { Text(stringResource(Res.string.handshake_mode)) },
+                icon = {
+                    MaskedIcon(
+                        Res.drawable.compare_arrows,
+                        color = IconMaskColors.IconWarmGray,
+                    )
                 },
+                summary = { Text(handshakeSummary(uiState.handshakeMode)) },
+                type = ListPreferenceType.DROPDOWN_MENU,
+                valueToText = { AnnotatedString(handshakeSummary(it)) },
             )
         }
         item("traffic_pattern", PreferenceType.TEXT_FIELD) {

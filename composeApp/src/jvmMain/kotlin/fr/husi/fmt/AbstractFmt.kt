@@ -28,6 +28,8 @@ import fr.husi.fmt.masque.MASQUEBean
 import fr.husi.fmt.masque.buildSingBoxEndpointMASQUEBean
 import fr.husi.fmt.masque.parseMASQUEEndpoint
 import fr.husi.fmt.mieru.MieruBean
+import fr.husi.fmt.mieru.buildSingBoxOutboundMieruBean
+import fr.husi.fmt.mieru.parseMieruOutbound
 import fr.husi.fmt.naive.NaiveBean
 import fr.husi.fmt.naive.buildSingBoxOutboundNaiveBean
 import fr.husi.fmt.naive.parseNaiveOutbound
@@ -50,6 +52,7 @@ import fr.husi.fmt.singbox.SingBoxConstants.TYPE_HYSTERIA
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_HYSTERIA2
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_IKEV2_CLIENT
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_MASQUE_CLIENT
+import fr.husi.fmt.singbox.SingBoxConstants.TYPE_MIERU
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_NAIVE
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_OPENCONNECT
 import fr.husi.fmt.singbox.SingBoxConstants.TYPE_OPENVPN_CLIENT
@@ -238,6 +241,8 @@ suspend fun buildSingBoxOutbound(bean: AbstractBean): String = when (bean) {
     is NaiveBean ->
         kxs.encodeToString(buildSingBoxOutboundNaiveBean(bean).apply { tag = bean.name })
 
+    is MieruBean ->
+        buildSingBoxOutboundMieruBean(bean).apply { tag = bean.name }.toJsonStringKxs()
     is TrustTunnelBean ->
         kxs.encodeToString(buildSingBoxOutboundTrustTunnelBean(bean).apply { tag = bean.name })
 
@@ -318,6 +323,8 @@ fun parseOutbound(json: JSONMap): AbstractBean? = when (json["type"].toString())
     TYPE_ANYTLS -> parseAnyTLSOutbound(json)
 
     TYPE_NAIVE -> parseNaiveOutbound(json)
+
+    TYPE_MIERU -> parseMieruOutbound(json)
 
     else -> null
 }

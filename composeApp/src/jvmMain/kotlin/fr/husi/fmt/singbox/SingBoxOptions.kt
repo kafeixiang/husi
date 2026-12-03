@@ -6956,4 +6956,19 @@ object SingBoxOptions {
 
     }
 
+    @KxsSerializable
+    open class Outbound_MieruOptions : Outbound() {
+        @JvmField var server: String? = null
+        @JvmField var server_port: Int? = null
+        @JvmField var server_ports: MutableList<String>? = null
+        @JvmField var transport: String? = null
+        @JvmField var username: String? = null
+        @JvmField var password: String? = null
+        @JvmField var multiplexing: String? = null
+        @JvmField var traffic_pattern: String? = null
+        @JvmField var handshake_mode: String? = null
+        @JvmField var mtu: Int? = null
+        @JvmField var detour: String? = null
+    }
+
 }

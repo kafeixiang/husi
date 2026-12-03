@@ -346,4 +346,6 @@
     <string name="ikev2_transport">Transport</string>
     <string name="themed_top_bar">Themed Top Bar</string>
     <string name="themed_top_bar_summary">Let the top bar dance with the theme</string>
+    <string name="mieru_provider">Mieru Provider</string>
+    <string name="handshake_mode">Handshake Mode</string>
 </resources>
