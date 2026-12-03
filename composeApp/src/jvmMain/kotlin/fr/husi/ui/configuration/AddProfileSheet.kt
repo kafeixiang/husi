@@ -48,6 +48,7 @@ import fr.husi.resources.action_shadowtls
 import fr.husi.resources.action_snell
 import fr.husi.resources.action_socks
 import fr.husi.resources.action_ssh
+import fr.husi.resources.action_ssr
 import fr.husi.resources.action_sstp
 import fr.husi.resources.action_tailcat
 import fr.husi.resources.action_trojan
@@ -98,6 +99,7 @@ private val profileTypeSections = listOf(
             ProfileTypeEntry(Res.string.action_socks, ProxyEntity.TYPE_SOCKS),
             ProfileTypeEntry(Res.string.action_http, ProxyEntity.TYPE_HTTP),
             ProfileTypeEntry(Res.string.action_shadowsocks, ProxyEntity.TYPE_SS),
+            ProfileTypeEntry(Res.string.action_ssr, ProxyEntity.TYPE_SSR),
             ProfileTypeEntry(Res.string.action_vmess, ProxyEntity.TYPE_VMESS),
             ProfileTypeEntry(Res.string.action_vless, ProxyEntity.TYPE_VLESS),
             ProfileTypeEntry(Res.string.action_trojan, ProxyEntity.TYPE_TROJAN),
