@@ -217,6 +217,13 @@ fun ProfileEditorScreen(
             onOpenConfigEditor = onOpenConfigEditor,
         )
 
+        ProxyEntity.TYPE_TROJAN_GO -> TrojanGoSettingsScreen(
+            profileId = profileId,
+            isSubscription = isSubscription,
+            onResult = onResult,
+            onOpenConfigEditor = onOpenConfigEditor,
+        )
+
         ProxyEntity.TYPE_JUICITY -> JuicitySettingsScreen(
             profileId = profileId,
             isSubscription = isSubscription,
