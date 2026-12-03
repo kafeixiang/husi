@@ -12,4 +12,5 @@ const (
 	TypeProtect     = "protect"
 	TypePlugin      = "plugin"
 	TypeSSR         = "ssr"
+	TypeTrojanGo    = "trojan-go"
 )
