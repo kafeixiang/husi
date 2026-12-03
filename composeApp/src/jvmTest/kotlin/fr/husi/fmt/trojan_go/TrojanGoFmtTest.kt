@@ -3,6 +3,7 @@ package fr.husi.fmt.trojan_go
 import fr.husi.database.ProxyEntity
 import fr.husi.fmt.BeanConverters
 import fr.husi.fmt.buildSingBoxOutbound
+import fr.husi.fmt.clash.parseClashProxy
 import fr.husi.fmt.parseOutbound
 import fr.husi.ktx.kxs
 import fr.husi.ktx.parseProxies
@@ -225,6 +226,75 @@ class TrojanGoFmtTest {
     }
 
     @Test
+    fun `parseClashProxy should parse trojan-go proxy and trojan with trojan-go plugin`() {
+        val clashMap = mapOf(
+            "name" to "ClashTrojanGo",
+            "type" to "trojan-go",
+            "server" to "clash.trojan.org",
+            "port" to 8443,
+            "password" to "clash_pass",
+            "sni" to "clash.trojan.org",
+            "skip-cert-verify" to true,
+            "network" to "ws",
+            "ws-opts" to mapOf(
+                "path" to "/ws-clash",
+                "headers" to mapOf("Host" to "clash-host.org")
+            ),
+            "shadowsocks" to mapOf(
+                "enabled" to true,
+                "method" to "chacha20-ietf-poly1305",
+                "password" to "clash_ss"
+            ),
+            "mux" to mapOf(
+                "enabled" to true,
+                "concurrency" to 16
+            )
+        )
+
+        val bean = parseClashProxy(clashMap) as? TrojanGoBean
+        assertNotNull(bean)
+        assertEquals("ClashTrojanGo", bean.name)
+        assertEquals("clash.trojan.org", bean.serverAddress)
+        assertEquals(8443, bean.serverPort)
+        assertEquals("clash_pass", bean.password)
+        assertEquals("clash.trojan.org", bean.sni)
+        assertTrue(bean.allowInsecure)
+        assertEquals("ws", bean.type)
+        assertEquals("/ws-clash", bean.path)
+        assertEquals("clash-host.org", bean.host)
+        assertEquals("chacha20-ietf-poly1305", bean.ssMethod)
+        assertEquals("clash_ss", bean.ssPassword)
+        assertTrue(bean.mux)
+        assertEquals(16, bean.muxConcurrency)
+
+        val clashPluginMap = mapOf(
+            "name" to "ClashPluginTrojan",
+            "type" to "trojan",
+            "server" to "plugin.trojan.org",
+            "port" to 443,
+            "password" to "plugin_pass",
+            "plugin" to "trojan-go",
+            "plugin-opts" to mapOf(
+                "mode" to "ws",
+                "host" to "plugin-host.org",
+                "path" to "/plugin-path",
+                "encryption" to "ss;aes-256-gcm:plugin_ss",
+                "mux" to true
+            )
+        )
+        val pluginBean = parseClashProxy(clashPluginMap) as? TrojanGoBean
+        assertNotNull(pluginBean)
+        assertEquals("ClashPluginTrojan", pluginBean.name)
+        assertEquals("plugin.trojan.org", pluginBean.serverAddress)
+        assertEquals("ws", pluginBean.type)
+        assertEquals("plugin-host.org", pluginBean.host)
+        assertEquals("/plugin-path", pluginBean.path)
+        assertEquals("aes-256-gcm", pluginBean.ssMethod)
+        assertEquals("plugin_ss", pluginBean.ssPassword)
+        assertTrue(pluginBean.mux)
+    }
+
+    @Test
     fun `parseProxies should parse trojango link and trojan link with encryption`() = runTest {
         val text = """
             trojango://pass123@example1.com:443/?sni=sni1.com#Node1
@@ -427,4 +497,21 @@ class TrojanGoFmtTest {
         assertTrue(deserialized.tcpFastOpen)
     }
 
+    @Test
+    fun `parseClashProxy should parse trojan-go with fingerprint, alpn, and tfo`() {
+        val map = mapOf(
+            "name" to "ClashTG",
+            "type" to "trojan-go",
+            "server" to "1.2.3.4",
+            "port" to 443,
+            "password" to "mypass",
+            "client-fingerprint" to "chrome",
+            "alpn" to listOf("h2", "http/1.1"),
+            "tfo" to true,
+        )
+        val bean = parseClashProxy(map) as TrojanGoBean
+        assertEquals("chrome", bean.fingerprint)
+        assertEquals("h2,http/1.1", bean.alpn)
+        assertTrue(bean.tcpFastOpen)
+    }
 }
