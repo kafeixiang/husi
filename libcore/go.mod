@@ -19,6 +19,8 @@ replace (
 
 require (
 	github.com/coder/websocket v1.8.15
+	github.com/deatil/go-cryptobin v1.1.1003-0.20250606044017-a20f36bd45c6
+	github.com/emmansun/gmsm v0.30.1
 	github.com/enfein/mieru/v3 v3.38.2
 	github.com/exclavenetwork/sing-juicity v0.3.2-0.20261130143154-e643a8134c1e
 	github.com/godbus/dbus/v5 v5.2.2

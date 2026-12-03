@@ -331,6 +331,11 @@
     <string name="terminal_paste_unsafe_message">Contains line breaks or escape sequences that may execute commands.</string>
     <string name="themed_top_bar">Themed Top Bar</string>
     <string name="themed_top_bar_summary">Let the top bar dance with the theme</string>
+    <string name="protocol_param">Protocol Parameter</string>
+    <string name="obfs">Obfuscation</string>
+    <string name="obfs_param">Obfuscation Parameter</string>
+    <string name="action_ssr" translatable="false">ShadowsocksR</string>
     <string name="mieru_provider">Mieru Provider</string>
     <string name="handshake_mode">Handshake Mode</string>
+    <string name="udp" translatable="false">UDP</string>
 </resources>
