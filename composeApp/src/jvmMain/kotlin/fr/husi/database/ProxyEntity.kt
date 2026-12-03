@@ -468,7 +468,7 @@ data class ProxyEntity(
 
     suspend fun needExternal(): Boolean {
         return when (type) {
-            TYPE_MIERU -> true
+            TYPE_MIERU -> DataStore.providerMieru.get() == ProtocolProvider.PLUGIN
             TYPE_SHADOWQUIC -> true
             TYPE_CUSTOM_PLUGIN -> true
 
