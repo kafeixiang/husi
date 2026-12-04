@@ -544,4 +544,6 @@
     <string name="custom_plugin_placeholder_ca_content_json">经 JSON 转义的 plugin-ca.pem 内容（不含首尾引号）</string>
     <string name="custom_plugin_placeholder_log_level">当前日志级别（trace、debug、info、warn、error、fatal）</string>
     <string name="custom_plugin_placeholder_cache_dir">应用缓存目录路径</string>
+    <string name="tcp_fast_open">TCP Fast Open (TFO)</string>
+    <string name="trojan_go_plugin_unsupported">仅保留分享链接参数，内置核心暂不执行外部插件</string>
 </resources>

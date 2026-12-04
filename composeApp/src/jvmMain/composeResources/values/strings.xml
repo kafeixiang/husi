@@ -601,4 +601,6 @@
     <string name="custom_plugin_placeholder_ca_content_json">JSON-escaped content of plugin-ca.pem (without surrounding quotes)</string>
     <string name="custom_plugin_placeholder_log_level">Current log level (trace, debug, info, warn, error, fatal)</string>
     <string name="custom_plugin_placeholder_cache_dir">Application cache directory path</string>
+    <string name="tcp_fast_open">TCP Fast Open</string>
+    <string name="trojan_go_plugin_unsupported">Preserved for share links only; built-in core does not execute external plugins</string>
 </resources>

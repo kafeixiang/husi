@@ -123,7 +123,7 @@ fun parseTrojanGo(link: String): TrojanGoBean = TrojanGoBean().apply {
             require(ssParams.size >= 2) { "missing ss password" }
             val method = ssParams[0]
             val pass = ssParams[1]
-            require(method in setOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")) {
+            require(method in setOf("aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")) {
                 "unsupported ss method: $method"
             }
             require(pass.isNotEmpty()) { "ss password cannot be empty" }

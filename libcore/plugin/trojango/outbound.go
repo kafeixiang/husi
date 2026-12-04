@@ -59,16 +59,20 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		key:        trojan.Key(options.Password),
 	}
 
-	// Always ensure TLS is enabled for Trojan-Go unless explicitly overridden
+	// Always ensure TLS is enabled for Trojan-Go
 	tlsOptions := options.TLS
 	if tlsOptions == nil {
 		tlsOptions = &option.OutboundTLSOptions{
 			Enabled:    true,
 			ServerName: options.Server,
 		}
-	} else if !tlsOptions.Enabled && tlsOptions.ServerName == "" {
-		tlsOptions.Enabled = true
-		tlsOptions.ServerName = options.Server
+	} else {
+		copied := *tlsOptions
+		copied.Enabled = true
+		if copied.ServerName == "" {
+			copied.ServerName = options.Server
+		}
+		tlsOptions = &copied
 	}
 
 	h.tlsConfig, err = tls.NewClientWithOptions(tls.ClientOptions{
@@ -101,6 +105,10 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 	// Trojan-Go smux multiplexing
 	if options.Mux != nil && options.Mux.Enabled {
 		h.muxPool = NewSessionPool(h, options.Mux.Concurrency, options.Mux.IdleTimeout)
+	}
+
+	if options.Plugin != "" && logger != nil {
+		logger.Warn("trojan-go external transport plugin is not executed by built-in core: ", options.Plugin)
 	}
 
 	return h, nil
