@@ -579,4 +579,6 @@
     <string name="wireguard_peer_in_use">“%2$s”仍在使用节点标签“%1$s”。请先修改该引用，再重命名或删除标签。</string>
     <string name="wireguard_duplicate_peer_tag">重复的节点标签：%1$s</string>
     <string name="outbound_parameters">出站参数</string>
+    <string name="tcp_fast_open">TCP Fast Open (TFO)</string>
+    <string name="trojan_go_plugin_unsupported">仅保留分享链接参数，内置核心暂不执行外部插件</string>
 </resources>

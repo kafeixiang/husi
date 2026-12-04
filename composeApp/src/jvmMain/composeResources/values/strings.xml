@@ -645,4 +645,6 @@
     <string name="wireguard_peer_in_use">Peer tag “%1$s” is still used by “%2$s”. Update that reference before renaming or deleting the tag.</string>
     <string name="wireguard_duplicate_peer_tag">Duplicate peer tag: %1$s</string>
     <string name="outbound_parameters">Outbound Parameters</string>
+    <string name="tcp_fast_open">TCP Fast Open</string>
+    <string name="trojan_go_plugin_unsupported">Preserved for share links only; built-in core does not execute external plugins</string>
 </resources>
