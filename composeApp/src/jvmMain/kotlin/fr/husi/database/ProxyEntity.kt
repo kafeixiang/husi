@@ -373,7 +373,6 @@ data class ProxyEntity(
     }
 
     fun mustUsePlugin(): Boolean = when (type) {
-        TYPE_MIERU -> true
         TYPE_JUICITY -> true
         TYPE_SHADOWQUIC -> true
         TYPE_CUSTOM_PLUGIN -> true

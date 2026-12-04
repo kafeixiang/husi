@@ -203,27 +203,57 @@ type mieruResolver struct {
 var _ mierucommon.DNSResolver = (*mieruResolver)(nil)
 
 func (r mieruResolver) LookupIP(ctx context.Context, network, host string) ([]net.IP, error) {
-	if r.dnsRouter != nil {
-		addrs, err := r.dnsRouter.Lookup(ctx, host, adapter.DNSQueryOptions{})
-		if err == nil && len(addrs) > 0 {
-			netIPs := make([]net.IP, len(addrs))
-			for i, addr := range addrs {
-				netIPs[i] = addr.AsSlice()
+	filterIPs := func(ips []net.IP) []net.IP {
+		switch network {
+		case "ip4":
+			filtered := make([]net.IP, 0, len(ips))
+			for _, ip := range ips {
+				if ip4 := ip.To4(); ip4 != nil {
+					filtered = append(filtered, ip4)
+				}
 			}
-			return netIPs, nil
+			return filtered
+		case "ip6":
+			filtered := make([]net.IP, 0, len(ips))
+			for _, ip := range ips {
+				if ip.To4() == nil && ip.To16() != nil {
+					filtered = append(filtered, ip)
+				}
+			}
+			return filtered
+		default:
+			return ips
 		}
 	}
-	if dnsRouter := service.FromContext[adapter.DNSRouter](ctx); dnsRouter != nil {
-		addrs, err := dnsRouter.Lookup(ctx, host, adapter.DNSQueryOptions{})
-		if err == nil && len(addrs) > 0 {
-			netIPs := make([]net.IP, len(addrs))
-			for i, addr := range addrs {
-				netIPs[i] = addr.AsSlice()
-			}
-			return netIPs, nil
+	lookupViaRouter := func(router adapter.DNSRouter) ([]net.IP, bool) {
+		if router == nil {
+			return nil, false
 		}
+		addrs, err := router.Lookup(ctx, host, adapter.DNSQueryOptions{})
+		if err != nil || len(addrs) == 0 {
+			return nil, false
+		}
+		netIPs := make([]net.IP, len(addrs))
+		for i, addr := range addrs {
+			netIPs[i] = addr.AsSlice()
+		}
+		filtered := filterIPs(netIPs)
+		if len(filtered) > 0 {
+			return filtered, true
+		}
+		return nil, false
 	}
-	return net.DefaultResolver.LookupIP(ctx, "ip", host)
+	if ips, ok := lookupViaRouter(r.dnsRouter); ok {
+		return ips, nil
+	}
+	if ips, ok := lookupViaRouter(service.FromContext[adapter.DNSRouter](ctx)); ok {
+		return ips, nil
+	}
+	lookupNet := network
+	if lookupNet != "ip4" && lookupNet != "ip6" {
+		lookupNet = "ip"
+	}
+	return net.DefaultResolver.LookupIP(ctx, lookupNet, host)
 }
 
 type threadSafePacketConn struct {
@@ -469,10 +499,21 @@ func mieruHandshakeValue(s string) (mierupb.HandshakeMode, bool) {
 }
 
 func parsePortOrRange(s string) (int, int, error) {
+	s = strings.TrimSpace(s)
 	if p, err := strconv.Atoi(s); err == nil {
 		return p, p, nil
 	}
-	var begin, end int
-	_, err := fmt.Sscanf(s, "%d-%d", &begin, &end)
-	return begin, end, err
+	parts := strings.Split(s, "-")
+	if len(parts) != 2 {
+		return 0, 0, fmt.Errorf("invalid port range %q", s)
+	}
+	begin, err := strconv.Atoi(strings.TrimSpace(parts[0]))
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid begin port in %q: %w", s, err)
+	}
+	end, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err != nil {
+		return 0, 0, fmt.Errorf("invalid end port in %q: %w", s, err)
+	}
+	return begin, end, nil
 }
