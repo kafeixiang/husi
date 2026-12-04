@@ -147,15 +147,3 @@ func (o *MieruOutboundOptions) UnmarshalJSON(data []byte) error {
 	}
 	return nil
 }
-
-type MieruInboundOptions struct {
-	option.ListenOptions
-	Users          []MieruUser `json:"users,omitempty"`
-	Transport      string      `json:"transport,omitempty"`
-	TrafficPattern string      `json:"traffic_pattern,omitempty"`
-}
-
-type MieruUser struct {
-	Name     string `json:"name,omitempty"`
-	Password string `json:"password,omitempty"`
-}

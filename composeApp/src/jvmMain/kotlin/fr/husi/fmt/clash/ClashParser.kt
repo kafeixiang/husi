@@ -8,6 +8,8 @@ import fr.husi.fmt.hysteria.HysteriaBean
 import fr.husi.fmt.juicity.JuicityBean
 import fr.husi.fmt.masque.MASQUEBean
 import fr.husi.fmt.mieru.MieruBean
+import fr.husi.fmt.mieru.parseMieruHandshake
+import fr.husi.fmt.mieru.parseMieruMux
 import fr.husi.fmt.naive.NaiveBean
 import fr.husi.fmt.shadowquic.ShadowQUICBean
 import fr.husi.fmt.shadowsocks.ShadowsocksBean
@@ -705,9 +707,36 @@ fun parseClashProxy(map: Map<String, Any?>): AbstractBean? {
                 this.name = name
                 this.serverAddress = server
                 this.serverPort = if (port > 0) port else defaultPort
-                this.username = map.getStr("username") ?: ""
-                this.password = map.getStr("password") ?: ""
-                this.protocol = (map.getStr("transport") ?: "tcp").uppercase()
+                val portRangeVal = map.getStrList("port-range")
+                    ?: map.getStrList("port_range")
+                    ?: map.getStrList("server-ports")
+                    ?: map.getStrList("server_ports")
+                    ?: map.getStrList("port-ranges")
+                    ?: map.getStrList("port_ranges")
+                if (!portRangeVal.isNullOrEmpty()) {
+                    this.serverPorts = portRangeVal.joinToString(",")
+                } else {
+                    val rawPort = map.getStr("port")
+                    if (rawPort != null && (rawPort.contains("-") || rawPort.contains(","))) {
+                        this.serverPorts = rawPort
+                    }
+                }
+                this.username = map.getStr("username") ?: map.getStr("user") ?: ""
+                this.password = map.getStr("password") ?: map.getStr("pass") ?: ""
+                this.protocol = (map.getStr("transport") ?: map.getStr("protocol") ?: "tcp").uppercase()
+                val muxVal = map.getStr("multiplexing")
+                if (muxVal != null) {
+                    parseMieruMux(muxVal)?.let { this.serverMuxNumber = it }
+                }
+                val hsVal = map.getStr("handshake-mode") ?: map.getStr("handshake_mode")
+                if (hsVal != null) {
+                    parseMieruHandshake(hsVal)?.let { this.handshakeMode = it }
+                }
+                val tpVal = map.getStr("traffic-pattern") ?: map.getStr("traffic_pattern")
+                if (tpVal != null) {
+                    this.trafficPattern = tpVal
+                }
+                map.getInt("mtu")?.takeIf { it > 0 }?.let { this.mtu = it }
             }
         }
 

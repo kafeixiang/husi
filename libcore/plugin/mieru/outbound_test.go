@@ -137,3 +137,16 @@ func TestInterfaceUpdated(t *testing.T) {
 
 	defer common.Close(out)
 }
+
+func TestParsePortOrRangeRejectsGarbage(t *testing.T) {
+	b, e, err := parsePortOrRange("8000-9000")
+	require.NoError(t, err)
+	require.Equal(t, 8000, b)
+	require.Equal(t, 9000, e)
+
+	_, _, err = parsePortOrRange("8000-9000abc")
+	require.Error(t, err)
+
+	_, _, err = parsePortOrRange("8000-9000-9500")
+	require.Error(t, err)
+}
