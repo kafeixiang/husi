@@ -120,7 +120,10 @@ func (o *Outbound) DialContext(ctx context.Context, network string, destination 
 			return nil, err
 		}
 		udpWrapper := &threadSafePacketConn{
-			PacketConn: mierucommon.NewUDPAssociateWrapper(mierucommon.NewPacketOverStreamTunnel(streamConn)),
+			PacketConn: mierucommon.NewUDPAssociateWrapper(
+				mierucommon.NewPacketOverStreamTunnel(streamConn),
+				mierucommon.UDPAssociateReadFromFQDN{},
+			),
 		}
 		return bufio.NewBindPacketConn(udpWrapper, destination), nil
 	default:
@@ -147,7 +150,10 @@ func (o *Outbound) ListenPacket(ctx context.Context, destination M.Socksaddr) (n
 		return nil, err
 	}
 	return &threadSafePacketConn{
-		PacketConn: mierucommon.NewUDPAssociateWrapper(mierucommon.NewPacketOverStreamTunnel(streamConn)),
+		PacketConn: mierucommon.NewUDPAssociateWrapper(
+			mierucommon.NewPacketOverStreamTunnel(streamConn),
+			mierucommon.UDPAssociateReadFromFQDN{},
+		),
 	}, nil
 }
 

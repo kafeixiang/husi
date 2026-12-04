@@ -20,7 +20,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/deatil/go-cryptobin v1.1.1003-0.20250606044017-a20f36bd45c6
 	github.com/emmansun/gmsm v0.30.1
-	github.com/enfein/mieru/v3 v3.38.2
+	github.com/enfein/mieru/v3 v3.40.0
 	github.com/exclavenetwork/sing-juicity v0.4.0-beta.3
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/google/licensecheck v0.3.1
@@ -37,6 +37,7 @@ require (
 	github.com/sagernet/sing-snell v0.0.0-20261130040758-408285b2f496
 	github.com/sagernet/sing-tun v0.9.7-0.20261210153315-5f062b671157
 	github.com/sagernet/sing-vmess v0.2.9-0.20261130040717-f97239c0f17e
+	github.com/sagernet/smux v1.5.50-sing-box-mod.1
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	github.com/tailscale/go-winio v0.0.0-20231025203758-c4f33415bf55
@@ -169,7 +170,6 @@ require (
 	github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261130040933-46f0d2cda3d6 // indirect
 	github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db // indirect
 	github.com/sagernet/sing-usbip v0.0.0-20261207105222-acdb2783a594 // indirect
-	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
 	github.com/sagernet/tailscale v1.106.3-sing-box-1.15-mod.1 // indirect
 	github.com/sagernet/wireguard-go v0.0.8-0.20261126003404-5825d8004736 // indirect
 	github.com/sagernet/ws v0.0.0-20231204124109-acfe8907c854 // indirect
