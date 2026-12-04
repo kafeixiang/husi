@@ -90,11 +90,10 @@ class MieruBean : AbstractBean() {
 
     override fun applyFeatureSettings(other: AbstractBean) {
         if (other !is MieruBean) return
-        other.protocol = protocol
-        other.mtu = mtu
-        other.trafficPattern = trafficPattern
-        other.handshakeMode = handshakeMode
-        other.serverMuxNumber = serverMuxNumber
+        if (mtu != 1400 && other.mtu == 1400) other.mtu = mtu
+        if (trafficPattern.isNotBlank() && other.trafficPattern.isBlank()) other.trafficPattern = trafficPattern
+        if (handshakeMode != 1 && other.handshakeMode == 1) other.handshakeMode = handshakeMode
+        if (serverMuxNumber != 0 && other.serverMuxNumber == 0) other.serverMuxNumber = serverMuxNumber
     }
 
     override fun displayAddress(): String {

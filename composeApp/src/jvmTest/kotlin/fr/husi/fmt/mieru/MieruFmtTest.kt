@@ -1,6 +1,7 @@
 package fr.husi.fmt.mieru
 
 import fr.husi.fmt.FmtTestConstant
+import fr.husi.fmt.clash.parseClashProxy
 import fr.husi.ktx.toJsonMapKxs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -300,7 +301,7 @@ class MieruFmtTest {
         assertEquals("original_user", target.username)
         assertEquals("original_pass", target.password)
         assertEquals("8080", target.serverPorts)
-        assertEquals(MieruBean.PROTOCOL_UDP, target.protocol)
+        assertEquals(MieruBean.PROTOCOL_TCP, target.protocol)
         assertEquals(1350, target.mtu)
         assertEquals("custom-pattern", target.trafficPattern)
         assertEquals(2, target.handshakeMode)
@@ -345,5 +346,57 @@ class MieruFmtTest {
 
         assertEquals(true, rangeUri.contains("port=1000-2000"))
         assertEquals("1000-2000", rangeParsed.serverPorts)
+    }
+
+    @Test
+    fun `applyFeatureSettings should not overwrite subscription server settings`() {
+        val oldBean = MieruBean().apply {
+            protocol = MieruBean.PROTOCOL_TCP
+            mtu = 1400
+            trafficPattern = ""
+            handshakeMode = 1
+            serverMuxNumber = 0
+        }
+        val newBean = MieruBean().apply {
+            protocol = MieruBean.PROTOCOL_UDP
+            mtu = 1280
+            trafficPattern = FmtTestConstant.MIERU_TRAFFIC_PATTERN_BASE64
+            handshakeMode = 2
+            serverMuxNumber = 3
+        }
+        oldBean.applyFeatureSettings(newBean)
+        assertEquals(MieruBean.PROTOCOL_UDP, newBean.protocol)
+        assertEquals(1280, newBean.mtu)
+        assertEquals(FmtTestConstant.MIERU_TRAFFIC_PATTERN_BASE64, newBean.trafficPattern)
+        assertEquals(2, newBean.handshakeMode)
+        assertEquals(3, newBean.serverMuxNumber)
+    }
+
+    @Test
+    fun `parseClashProxy should parse full mieru options`() {
+        val clashMap = mapOf(
+            "name" to "ClashMieru",
+            "type" to "mieru",
+            "server" to "mieru.example.com",
+            "port-range" to "2012-2022",
+            "transport" to "udp",
+            "username" to "alice",
+            "password" to "secret",
+            "multiplexing" to "MULTIPLEXING_HIGH",
+            "handshake-mode" to "HANDSHAKE_NO_WAIT",
+            "traffic-pattern" to FmtTestConstant.MIERU_TRAFFIC_PATTERN_BASE64,
+            "mtu" to 1280,
+        )
+        val bean = assertIs<MieruBean>(parseClashProxy(clashMap))
+        assertEquals("ClashMieru", bean.name)
+        assertEquals("mieru.example.com", bean.serverAddress)
+        assertEquals("2012-2022", bean.serverPorts)
+        assertEquals(MieruBean.PROTOCOL_UDP, bean.protocol)
+        assertEquals("alice", bean.username)
+        assertEquals("secret", bean.password)
+        assertEquals(3, bean.serverMuxNumber)
+        assertEquals(2, bean.handshakeMode)
+        assertEquals(FmtTestConstant.MIERU_TRAFFIC_PATTERN_BASE64, bean.trafficPattern)
+        assertEquals(1280, bean.mtu)
     }
 }

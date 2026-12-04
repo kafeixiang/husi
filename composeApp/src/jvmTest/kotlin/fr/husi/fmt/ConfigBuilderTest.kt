@@ -1194,6 +1194,7 @@ class ConfigBuilderTest : HusiKoinTest() {
 
     @Test
     fun `buildConfig should isolate an external proxy across proxy set member chains`() = runBlocking {
+        DataStore.providerMieru.set(ProtocolProvider.PLUGIN)
         val group = ProxyGroup(name = "group").applyDefaultValues()
         group.id = SagerDatabase.groupDao.createGroup(group)
         val external = ProxyEntity(groupId = group.id, userOrder = 1).putBean(
@@ -1618,6 +1619,7 @@ class ConfigBuilderTest : HusiKoinTest() {
 
     @Test
     fun `buildConfig should connect nested external mapping to its continuation`() = runBlocking {
+        DataStore.providerMieru.set(ProtocolProvider.PLUGIN)
         val group = ProxyGroup(name = "group").applyDefaultValues()
         group.id = SagerDatabase.groupDao.createGroup(group)
 
@@ -1690,6 +1692,7 @@ class ConfigBuilderTest : HusiKoinTest() {
 
     @Test
     fun `buildConfig should isolate cached external profiles between chains`() = runBlocking {
+        DataStore.providerMieru.set(ProtocolProvider.PLUGIN)
         DataStore.serviceMode.set(Key.MODE_VPN)
         DataStore.tunAutoRedirect.set(false)
 
@@ -3092,6 +3095,7 @@ class ConfigBuilderTest : HusiKoinTest() {
 
     @Test
     fun `buildConfig should map a plugin whose protect client is Android-only off Android under VPN`() = runBlocking {
+        DataStore.providerMieru.set(ProtocolProvider.PLUGIN)
         DataStore.serviceMode.set(Key.MODE_VPN)
         DataStore.tunAutoRedirect.set(false)
 
