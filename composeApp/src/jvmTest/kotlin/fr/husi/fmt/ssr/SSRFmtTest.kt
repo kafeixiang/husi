@@ -1,5 +1,6 @@
 package fr.husi.fmt.ssr
 
+import fr.husi.fmt.ValidateResult
 import fr.husi.ktx.JSONMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -227,5 +228,26 @@ class SSRFmtTest {
         val uri = bean.toUri()
         val parsed = parseSSR(uri)
         assertEquals("2001:db8::1", parsed.serverAddress)
+    }
+
+    @Test
+    fun `isInsecure should flag unencrypted or table methods only`() {
+        val noneBean = SSRBean().apply {
+            serverAddress = "example.com"
+            method = "none"
+        }
+        assertEquals(true, noneBean.isInsecure() is ValidateResult.Insecure)
+
+        val tableBean = SSRBean().apply {
+            serverAddress = "example.com"
+            method = "table"
+        }
+        assertEquals(true, tableBean.isInsecure() is ValidateResult.Insecure)
+
+        val safeBean = SSRBean().apply {
+            serverAddress = "example.com"
+            method = "chacha20-ietf"
+        }
+        assertEquals(ValidateResult.Secure.Continue, safeBean.isInsecure())
     }
 }

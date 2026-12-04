@@ -3,8 +3,11 @@ package fr.husi.fmt.ssr
 import kotlinx.serialization.Serializable as KxsSerializable
 import fr.husi.fmt.AbstractBean
 import fr.husi.fmt.BeanConverters
+import fr.husi.fmt.ValidateResult
 import fr.husi.io.BinaryInput
 import fr.husi.io.BinaryOutput
+import fr.husi.resources.Res
+import fr.husi.resources.warn_insecure
 
 @KxsSerializable
 class SSRBean : AbstractBean() {
@@ -37,6 +40,16 @@ class SSRBean : AbstractBean() {
         if (method.isBlank()) method = "aes-256-cfb"
         if (protocol.isBlank()) protocol = "origin"
         if (obfs.isBlank()) obfs = "plain"
+    }
+
+    override fun isInsecure(): ValidateResult {
+        val result = super.isInsecure()
+        if (shouldReturnFromInsecureCheck(result)) return result
+        val normalized = method.lowercase().removeSuffix("_compatible")
+        if (normalized in setOf("none", "plain", "dummy", "table")) {
+            return ValidateResult.Insecure(Res.string.warn_insecure)
+        }
+        return ValidateResult.Secure.Continue
     }
 
     override fun serialize(output: BinaryOutput) {
