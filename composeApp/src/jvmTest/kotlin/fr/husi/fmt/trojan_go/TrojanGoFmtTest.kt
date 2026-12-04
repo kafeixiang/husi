@@ -425,6 +425,10 @@ class TrojanGoFmtTest {
         val validSS2 = parseTrojanGo("trojan-go://a@b.c?encryption=ss%3Bchacha20-ietf-poly1305%3Achachapass")
         assertEquals("chacha20-ietf-poly1305", validSS2.ssMethod)
         assertEquals("chachapass", validSS2.ssPassword)
+
+        val validSS3 = parseTrojanGo("trojan-go://a@b.c?encryption=ss%3Baes-192-gcm%3Apass192")
+        assertEquals("aes-192-gcm", validSS3.ssMethod)
+        assertEquals("pass192", validSS3.ssPassword)
     }
 
     @Test
