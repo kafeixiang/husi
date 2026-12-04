@@ -111,7 +111,7 @@ func (c *stickyConn) Close() error {
 		if padLen > 0 {
 			_, _ = crand.Read(padding)
 		}
-		payload := c.stickToPayload(append(c.stickToPayload(nil), padding...))
+		payload := c.stickToPayload(padding)
 		if len(payload) > 0 {
 			_, _ = c.Conn.Write(payload)
 		}
@@ -125,7 +125,7 @@ type smuxSessionInfo struct {
 	session        *smux.Session
 	underlayConn   net.Conn
 	activeStreams  atomic.Int32
-	lastActiveTime time.Time
+	lastActiveNano atomic.Int64
 }
 
 type SessionPool struct {
@@ -170,7 +170,7 @@ func (p *SessionPool) cleanLoop() {
 				dead = append(dead, info)
 				continue
 			}
-			if info.activeStreams.Load() == 0 && now.Sub(info.lastActiveTime) > p.idleTimeout {
+			if info.activeStreams.Load() == 0 && now.Sub(time.Unix(0, info.lastActiveNano.Load())) > p.idleTimeout {
 				dead = append(dead, info)
 				continue
 			}
@@ -214,7 +214,7 @@ func (p *SessionPool) getOrCreateSession(ctx context.Context) (*smuxSessionInfo,
 		p.sessions = alive
 	}
 	if usable != nil {
-		usable.lastActiveTime = time.Now()
+		usable.lastActiveNano.Store(time.Now().UnixNano())
 		p.mu.Unlock()
 		for _, info := range dead {
 			info.session.Close()
@@ -251,10 +251,10 @@ func (p *SessionPool) getOrCreateSession(ctx context.Context) (*smuxSessionInfo,
 	}
 
 	info := &smuxSessionInfo{
-		session:        session,
-		underlayConn:   sticky,
-		lastActiveTime: time.Now(),
+		session:      session,
+		underlayConn: sticky,
 	}
+	info.lastActiveNano.Store(time.Now().UnixNano())
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -332,7 +332,7 @@ func (p *SessionPool) DialContext(ctx context.Context, destination M.Socksaddr) 
 			Stream: stream,
 			onClose: func() {
 				info.activeStreams.Add(-1)
-				info.lastActiveTime = time.Now()
+				info.lastActiveNano.Store(time.Now().UnixNano())
 			},
 		}, nil
 	}
@@ -388,7 +388,7 @@ func (p *SessionPool) ListenPacket(ctx context.Context, destination M.Socksaddr)
 			stream: stream,
 			onClose: func() {
 				info.activeStreams.Add(-1)
-				info.lastActiveTime = time.Now()
+				info.lastActiveNano.Store(time.Now().UnixNano())
 			},
 		}
 		return bufio.NewBindPacketConn(packetConn, destination), nil

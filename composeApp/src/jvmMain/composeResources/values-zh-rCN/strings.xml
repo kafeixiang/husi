@@ -564,4 +564,6 @@
     <string name="ikev2_post_quantum">后量子密钥交换</string>
     <string name="ikev2_post_quantum_preferred">优先</string>
     <string name="ikev2_post_quantum_required">强制</string>
+    <string name="tcp_fast_open">TCP Fast Open (TFO)</string>
+    <string name="trojan_go_plugin_unsupported">仅保留分享链接参数，内置核心暂不执行外部插件</string>
 </resources>

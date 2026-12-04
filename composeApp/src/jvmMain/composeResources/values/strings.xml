@@ -624,4 +624,6 @@
     <string name="ikev2_post_quantum">Post-quantum key exchange</string>
     <string name="ikev2_post_quantum_preferred">Preferred</string>
     <string name="ikev2_post_quantum_required">Required</string>
+    <string name="tcp_fast_open">TCP Fast Open</string>
+    <string name="trojan_go_plugin_unsupported">Preserved for share links only; built-in core does not execute external plugins</string>
 </resources>
