@@ -46,7 +46,9 @@ import fr.husi.resources.security
 import fr.husi.resources.server_address
 import fr.husi.resources.server_port
 import fr.husi.resources.sni
+import fr.husi.resources.tcp_fast_open
 import fr.husi.resources.toc
+import fr.husi.resources.trojan_go_plugin_unsupported
 import fr.husi.resources.udp
 import fr.husi.resources.utls_fingerprint
 import fr.husi.resources.ws_host
@@ -86,7 +88,7 @@ private fun LazyListScope.trojanGoSettings(
 ) {
     val transportTypes = listOf("original", "ws")
     val encryptionTypes = listOf("none", "ss")
-    val ssMethods = listOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")
+    val ssMethods = listOf("aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")
 
     preferenceGroup(key = "name") {
         TextFieldPreference(
@@ -186,6 +188,14 @@ private fun LazyListScope.trojanGoSettings(
                 MaskedIcon(Res.drawable.router, color = IconMaskColors.IconCoral)
             },
         )
+        SwitchPreference(
+            value = uiState.tcpFastOpen,
+            onValueChange = { viewModel.setTcpFastOpen(it) },
+            title = { Text(stringResource(Res.string.tcp_fast_open)) },
+            icon = {
+                MaskedIcon(Res.drawable.compare_arrows, color = IconMaskColors.IconLightGreen)
+            },
+        )
     }
 
     item("category_transport") {
@@ -250,7 +260,10 @@ private fun LazyListScope.trojanGoSettings(
             icon = {
                 MaskedIcon(Res.drawable.router, color = IconMaskColors.IconLightBlue)
             },
-            summary = { Text(contentOrUnset(uiState.plugin)) },
+            summary = {
+                val hint = stringResource(Res.string.trojan_go_plugin_unsupported)
+                Text(if (uiState.plugin.isNotBlank()) "${uiState.plugin} ($hint)" else hint)
+            },
             valueToText = { it },
         )
     }

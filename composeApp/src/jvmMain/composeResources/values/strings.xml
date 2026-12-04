@@ -662,4 +662,6 @@
     <string name="action_netbird" translatable="false">NetBird</string>
     <string name="netbird_management_url">Management URL</string>
     <string name="netbird_setup_key">Setup Key</string>
+    <string name="tcp_fast_open">TCP Fast Open</string>
+    <string name="trojan_go_plugin_unsupported">Preserved for share links only; built-in core does not execute external plugins</string>
 </resources>
