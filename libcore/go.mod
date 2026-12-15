@@ -20,7 +20,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/deatil/go-cryptobin v1.1.1003-0.20250606044017-a20f36bd45c6
 	github.com/emmansun/gmsm v0.30.1
-	github.com/enfein/mieru/v3 v3.40.0
+	github.com/enfein/mieru/v3 v3.41.0
 	github.com/exclavenetwork/sing-juicity v0.4.0-beta.4
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/google/licensecheck v0.3.1
