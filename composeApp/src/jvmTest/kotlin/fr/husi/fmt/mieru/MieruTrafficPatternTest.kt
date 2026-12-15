@@ -117,11 +117,12 @@ class MieruTrafficPatternTest {
         assertEquals(Json.parseToJsonElement("{}"), decodeMieruTrafficPattern(""))
     }
 
-    // TestValidate: low_entropy_mode_invalid, low_entropy_mask_rotation_invalid
+    // TestValidate: low_entropy_mode_invalid, low_entropy_mask_rotation_invalid, tcp_fragment_target_invalid
     @Test
     fun `decode rejects an undefined enum number`() {
         assertFailsWith<IllegalArgumentException> { decodeMieruTrafficPattern("MgIIBQ==") }
         assertFailsWith<IllegalArgumentException> { decodeMieruTrafficPattern("MgIQEQ==") }
+        assertFailsWith<IllegalArgumentException> { decodeMieruTrafficPattern("GgIYYw==") }
     }
 
     @Test
@@ -129,6 +130,43 @@ class MieruTrafficPatternTest {
         assertFailsWith<IllegalArgumentException> {
             encodeMieruTrafficPattern("""{"nonce": {"type": "NONCE_TYPE_SHOUTING"}}""")
         }
+        assertFailsWith<IllegalArgumentException> {
+            encodeMieruTrafficPattern("""{"tcpFragment": {"target": "TCP_FRAGMENT_TARGET_UNKNOWN"}}""")
+        }
+    }
+
+    // mieru v3.41.0 TestExplicitValuesPreserved (issue #337 TCPFragment fields)
+    @Test
+    fun `v3_41 tcpFragment fields round trip`() {
+        assertRoundTrip(
+            "CLlgEAEaDAgBEDIYASAIKBAwAiIICAEQARgFIAoqBQhAEIABMgQIAxAw",
+            """
+                {
+                  "seed": 12345,
+                  "unlockAll": true,
+                  "tcpFragment": {
+                    "enable": true,
+                    "maxSleepMs": 50,
+                    "target": "TCP_FRAGMENT_TARGET_FIRST_WRITE",
+                    "minLen": 8,
+                    "maxLen": 16,
+                    "maxFragments": 2
+                  },
+                  "nonce": {
+                    "type": "NONCE_TYPE_PRINTABLE",
+                    "applyToAllUDPPacket": true,
+                    "minLen": 5,
+                    "maxLen": 10
+                  },
+                  "padding": {"maxMiddlePaddingLen": 64, "maxEndPaddingLen": 128},
+                  "lowEntropy": {"mode": "LOW_ENTROPY_MODE_48", "maskRotation": "LOW_ENTROPY_MASK_ROTATE_LEFT_3"}
+                }
+            """.trimIndent(),
+        )
+        assertRoundTrip(
+            "GgwIABAAGAAgACgAMAA=",
+            """{"tcpFragment":{"enable":false,"maxSleepMs":0,"target":"TCP_FRAGMENT_TARGET_SESSION","minLen":0,"maxLen":0,"maxFragments":0}}""",
+        )
     }
 
     @Test

@@ -722,3 +722,46 @@ func TestMieru_Concurrency(t *testing.T) {
 		require.NoError(t, err)
 	}
 }
+
+func TestMieru_TCPFragment_V341(t *testing.T) {
+	username := "fraguser"
+	password := "fragpass123"
+
+	tcpEchoPort, _, closeEchos := startEchoServers(t)
+	defer closeEchos()
+
+	srv := startRealMieruServer(t, "TCP", username, password)
+	defer srv.Close()
+
+	opts := pluginoption.MieruOutboundOptions{
+		Server:         "127.0.0.1",
+		ServerPort:     uint16(srv.port),
+		UserName:       username,
+		Password:       password,
+		Transport:      "TCP",
+		HandshakeMode:  "HANDSHAKE_STANDARD",
+		TrafficPattern: `{"tcpFragment":{"enable":true,"maxSleepMs":5,"target":"TCP_FRAGMENT_TARGET_FIRST_WRITE","minLen":8,"maxLen":16,"maxFragments":2}}`,
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	outbound, err := NewOutbound(ctx, nil, nil, "mieru-tcp-fragment-v341", opts)
+	require.NoError(t, err)
+	defer singcommon.Close(outbound)
+
+	targetTCP := M.ParseSocksaddr(fmt.Sprintf("127.0.0.1:%d", tcpEchoPort))
+	conn, err := outbound.DialContext(ctx, "tcp", targetTCP)
+	require.NoError(t, err)
+	defer conn.Close()
+
+	msg := "hello mieru v3.41.0 tcp fragment first write!"
+	_, err = conn.Write([]byte(msg))
+	require.NoError(t, err)
+
+	buf := make([]byte, 1024)
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	n, err := conn.Read(buf)
+	require.NoError(t, err)
+	require.Equal(t, "ECHO:"+msg, string(buf[:n]))
+}

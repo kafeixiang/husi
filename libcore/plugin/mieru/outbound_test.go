@@ -14,6 +14,7 @@ import (
 
 	mierucommon "github.com/enfein/mieru/v3/apis/common"
 	mierumodel "github.com/enfein/mieru/v3/apis/model"
+	mierupb "github.com/enfein/mieru/v3/pkg/appctl/appctlpb"
 	"github.com/stretchr/testify/require"
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/pluginoption"
 )
@@ -115,6 +116,54 @@ func TestJSONTrafficPattern(t *testing.T) {
 	require.NotNil(t, config.Profile.TrafficPattern)
 	require.Equal(t, int32(42), config.Profile.TrafficPattern.GetSeed())
 	require.True(t, config.Profile.TrafficPattern.GetUnlockAll())
+}
+
+func TestTCPFragmentV341TrafficPattern(t *testing.T) {
+	baseOpts := pluginoption.MieruOutboundOptions{
+		Server:     "127.0.0.1",
+		ServerPort: 8080,
+		UserName:   "user",
+		Password:   "pass",
+		Transport:  "TCP",
+	}
+
+	// Valid JSON with v3.41.0 TCPFragment fields
+	jsonOpts := baseOpts
+	jsonOpts.TrafficPattern = `{"seed":12345,"unlockAll":true,"tcpFragment":{"enable":true,"maxSleepMs":50,"target":"TCP_FRAGMENT_TARGET_FIRST_WRITE","minLen":8,"maxLen":16,"maxFragments":2}}`
+	config, err := buildMieruClientConfig(jsonOpts, mieruDialer{}, nil)
+	require.NoError(t, err)
+	frag := config.Profile.TrafficPattern.GetTcpFragment()
+	require.NotNil(t, frag)
+	require.True(t, frag.GetEnable())
+	require.Equal(t, int32(50), frag.GetMaxSleepMs())
+	require.Equal(t, mierupb.TCPFragmentTarget_TCP_FRAGMENT_TARGET_FIRST_WRITE, frag.GetTarget())
+	require.Equal(t, int32(8), frag.GetMinLen())
+	require.Equal(t, int32(16), frag.GetMaxLen())
+	require.Equal(t, int32(2), frag.GetMaxFragments())
+
+	// Valid base64 encoded by mieru v3.41.0 trafficpattern.Encode
+	b64Opts := baseOpts
+	b64Opts.TrafficPattern = "CLlgEAEaDAgBEDIYASAIKBAwAiIICAEQARgFIAoqBQhAEIABMgQIAxAw"
+	config, err = buildMieruClientConfig(b64Opts, mieruDialer{}, nil)
+	require.NoError(t, err)
+	require.Equal(t, mierupb.TCPFragmentTarget_TCP_FRAGMENT_TARGET_FIRST_WRITE, config.Profile.TrafficPattern.GetTcpFragment().GetTarget())
+	require.Equal(t, int32(8), config.Profile.TrafficPattern.GetTcpFragment().GetMinLen())
+	require.Equal(t, int32(16), config.Profile.TrafficPattern.GetTcpFragment().GetMaxLen())
+	require.Equal(t, int32(2), config.Profile.TrafficPattern.GetTcpFragment().GetMaxFragments())
+
+	// Invalid v3.41.0 TCPFragment constraints must be rejected by mierutp.Validate
+	invalidCases := []string{
+		`{"tcpFragment":{"enable":true,"maxFragments":1}}`,
+		`{"tcpFragment":{"enable":true,"maxFragments":17}}`,
+		`{"tcpFragment":{"enable":true,"minLen":64,"maxLen":32}}`,
+		`{"tcpFragment":{"enable":true,"maxLen":1025}}`,
+	}
+	for _, tc := range invalidCases {
+		invalidOpts := baseOpts
+		invalidOpts.TrafficPattern = tc
+		_, err := buildMieruClientConfig(invalidOpts, mieruDialer{}, nil)
+		require.Error(t, err, "expected validation error for %s", tc)
+	}
 }
 
 func TestInterfaceUpdated(t *testing.T) {
