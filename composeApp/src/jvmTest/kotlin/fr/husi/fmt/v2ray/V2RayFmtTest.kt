@@ -547,7 +547,7 @@ class V2RayFmtTest {
         val existing = VLESSBean().apply {
             allowInsecure = true
             utlsFingerprint = "firefox"
-            fragment = true
+            fragment = SingBoxConstants.TLS_FRAGMENT_SEGMENT
         }
         val incoming = VLESSBean()
 
@@ -555,6 +555,6 @@ class V2RayFmtTest {
 
         assertTrue(incoming.allowInsecure)
         assertEquals("firefox", incoming.utlsFingerprint)
-        assertTrue(incoming.fragment)
+        assertEquals(SingBoxConstants.TLS_FRAGMENT_SEGMENT, incoming.fragment)
     }
 }

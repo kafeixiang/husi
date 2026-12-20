@@ -1,5 +1,6 @@
 package fr.husi.fmt.trojan_go
 
+import fr.husi.fmt.SingBoxConstants
 import fr.husi.fmt.SingBoxOptions
 import fr.husi.fmt.listable
 import fr.husi.fmt.parseBoxOutbound
@@ -216,7 +217,7 @@ fun TrojanGoBean.toUri(): String = buildUrl("trojan-go") {
 
 fun buildSingBoxOutboundTrojanGoBean(bean: TrojanGoBean): SingBoxOptions.Outbound_TrojanGoOptions {
     return SingBoxOptions.Outbound_TrojanGoOptions().apply {
-        type = SingBoxOptions.TYPE_TROJAN_GO
+        type = SingBoxConstants.TYPE_TROJAN_GO
         server = bean.serverAddress
         server_port = bean.serverPort
         password = bean.password
