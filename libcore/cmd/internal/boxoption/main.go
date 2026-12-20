@@ -123,6 +123,8 @@ var boxList = []any{
 	option.DERPServerOptions{},
 	option.IKEv2ClientEAPTLSOptions{},
 	option.SSTPClientEAPTLSOptions{},
+	pluginoption.TrojanGoShadowsocksOptions{},
+	pluginoption.TrojanGoMuxOptions{},
 	// option.V2RayTransportOptions{},
 	option.DomainResolveOptions{},
 	option.CertificateProvider{},
@@ -194,9 +196,11 @@ var outboundList = []any{
 	option.NaiveOutboundOptions{},
 	pluginoption.TrustTunnelOutboundOptions{},
 	option.SnellOutboundOptions{},
+	pluginoption.MieruOutboundOptions{},
 	option.TailcatOutboundOptions{},
 	option.BridgeOutboundOptions{},
 	pluginoption.SSROutboundOptions{},
+	pluginoption.TrojanGoOutboundOptions{},
 	pluginoption.BalancerOutboundOptions{},
 }
 

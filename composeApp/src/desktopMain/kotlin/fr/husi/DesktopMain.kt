@@ -636,7 +636,7 @@ private fun registerMacOSAppHandlers(
     try {
         if (!Desktop.isDesktopSupported()) return
         val desktop = Desktop.getDesktop()
-        runCatching {
+        val _ = runCatching {
             desktop.addAppEventListener(java.awt.desktop.AppReopenedListener {
                 SwingUtilities.invokeLater(onReopen)
             })

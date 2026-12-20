@@ -1,5 +1,6 @@
 package fr.husi.fmt.ssr
 
+import fr.husi.fmt.SingBoxConstants
 import fr.husi.fmt.SingBoxOptions
 import fr.husi.fmt.listable
 import fr.husi.fmt.parseBoxOutbound
@@ -119,9 +120,9 @@ fun JSONMap.parseSSR(): SSRBean {
     }
 }
 
-fun buildSingBoxOutboundSSRBean(bean: SSRBean): SingBoxOptions.Outbound_ShadowsocksROptions {
-    return SingBoxOptions.Outbound_ShadowsocksROptions().apply {
-        type = SingBoxOptions.TYPE_SSR
+fun buildSingBoxOutboundSSRBean(bean: SSRBean): SingBoxOptions.Outbound_SSROptions {
+    return SingBoxOptions.Outbound_SSROptions().apply {
+        type = SingBoxConstants.TYPE_SSR
         server = bean.serverAddress
         server_port = bean.serverPort
         method = bean.method

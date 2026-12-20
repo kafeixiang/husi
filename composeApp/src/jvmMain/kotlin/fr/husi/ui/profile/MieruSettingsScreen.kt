@@ -17,6 +17,7 @@ import fr.husi.compose.material3.Text
 import fr.husi.compose.preferenceGroup
 import fr.husi.fmt.mieru.MieruBean
 import fr.husi.ktx.contentOrUnset
+import fr.husi.ktx.intListN
 import fr.husi.resources.Res
 import fr.husi.resources.compare_arrows
 import fr.husi.resources.directions_boat

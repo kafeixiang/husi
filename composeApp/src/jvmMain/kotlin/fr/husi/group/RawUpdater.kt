@@ -162,7 +162,7 @@ object RawUpdater : GroupUpdater() {
                 val decoded = text.b64DecodeToString()
                 val decodedTrimmed = decoded.trimStart()
                 if (decodedTrimmed.startsWith("{") || decodedTrimmed.startsWith("[")) {
-                    runCatching {
+                    val _ = runCatching {
                         val element = kxs.parseToJsonElement(decoded)
                         if (element !is JsonPrimitive) {
                             parseJSON(element).takeIf { it.isNotEmpty() }?.let { return it }

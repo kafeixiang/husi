@@ -44,8 +44,8 @@ class MieruBean : AbstractBean() {
     override fun initializeDefaultValues() {
         super.initializeDefaultValues()
         if (protocol.isEmpty()) protocol = PROTOCOL_TCP
-        // Mieru multiplexing level is 0-3
-        if (serverMuxNumber !in 0..3) serverMuxNumber = 0
+        // Mieru multiplexing level is 0-4 (0=DEFAULT, 1=LOW, 2=MIDDLE, 3=HIGH, 4=OFF)
+        if (serverMuxNumber !in 0..4) serverMuxNumber = 0
     }
 
     override fun isInsecure(): ValidateResult {
@@ -92,9 +92,9 @@ class MieruBean : AbstractBean() {
             handshakeMode = input.readInt()
         }
         if (version in 4..5) {
-            input.readInt() // heartbeatInterval
-            Double.fromBits(input.readLong()) // heartbeatJitter
-            input.readString() // userHint
+            val _ = input.readInt() // heartbeatInterval
+            val _ = Double.fromBits(input.readLong()) // heartbeatJitter
+            val _ = input.readString() // userHint
         }
         if (version >= 5) {
             serverPorts = input.readString()

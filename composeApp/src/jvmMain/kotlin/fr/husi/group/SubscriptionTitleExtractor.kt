@@ -11,7 +11,7 @@ object SubscriptionTitleExtractor {
         var trimmed = rawHeader.trim()
 
         if (trimmed.startsWith("base64:", ignoreCase = true)) {
-            runCatching {
+            val _ = runCatching {
                 val b64 = trimmed.substring(7).trim()
                 val decoded = b64.b64DecodeToString().trim()
                 if (decoded.isNotBlank()) return decoded
@@ -23,7 +23,7 @@ object SubscriptionTitleExtractor {
         }
 
         if (trimmed.contains("%")) {
-            runCatching {
+            val _ = runCatching {
                 val decoded = trimmed.unUrlSafe().trim()
                 if (decoded.isNotBlank()) return decoded
             }

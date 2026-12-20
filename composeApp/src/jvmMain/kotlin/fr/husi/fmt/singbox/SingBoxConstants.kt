@@ -25,6 +25,7 @@ object SingBoxConstants {
     const val TYPE_HYSTERIA = "hysteria"
     const val TYPE_HYSTERIA2 = "hysteria2"
     const val TYPE_SHADOWSOCKS = "shadowsocks"
+    const val TYPE_SSR = "ssr"
     const val TYPE_SNELL = "snell"
     const val TYPE_MIERU = "mieru"
     const val TYPE_SOCKS = "socks"

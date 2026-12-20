@@ -265,6 +265,10 @@ func className(valueType reflect.Type) string {
 		}
 		return kotlinLong
 	case reflect.String:
+		switch valueType.Name() {
+		case "NetworkList", "NetworkListWithICMP":
+			return kotlinList + kotlinString + ">"
+		}
 		return kotlinString
 	case reflect.Slice:
 		elem := valueType.Elem()
