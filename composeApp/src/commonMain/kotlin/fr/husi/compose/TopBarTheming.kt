@@ -11,7 +11,6 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Color
@@ -29,8 +28,9 @@ val LocalThemedTopBarEnabled = compositionLocalOf { false }
 /**
  * 全局 TopBar 颜色注入 Local。
  * 用于将 TopBar 的“浮光跃彩”计算色向下传递给 TabRow 等组件。
+ * 使用动态 compositionLocalOf，避免滚动动画期间整棵子树无效化重组。
  */
-val LocalHusiTopBarColor = staticCompositionLocalOf<Color?> { null }
+val LocalHusiTopBarColor = compositionLocalOf<Color?> { null }
 
 /**
  * 获取当前是否开启了“浮光跃彩”。
@@ -63,19 +63,22 @@ fun Modifier.husiTopBarBackground(scrollBehavior: TopAppBarScrollBehavior?): Mod
 }
 
 /**
- * 获取插值背景色，供 TabRow 等组件同步使用。
- *
- * 修复同步与闪白问题：
- * 1. 统一所有页面的颜色计算逻辑。
- * 2. 使用 DataStore 属性作为 collectAsStateWithLifecycle 的初始值，减少初次渲染时的加载闪烁。
- * 3. 当功能关闭时，自动返回 Material 3 标准的插值背景色，确保 100% 视觉一致性。
+ * 复用已计算的容器颜色注入顶部栏背景，避免同一 Header 内重复运行动画。
+ */
+@Composable
+fun Modifier.husiTopBarBackground(containerColor: Color): Modifier {
+    if (!isThemedTopBarEnabled() || LocalInThemedHeader.current) return this
+    return background(containerColor)
+}
+
+/**
+ * 获取顶部栏插值背景色。
+ * 状态来源于 [LocalThemedTopBarEnabled]；功能关闭时返回 Material 3 标准插值背景色。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun husiAppBarContainerColor(scrollBehavior: TopAppBarScrollBehavior?): Color {
     val isThemed = isThemedTopBarEnabled()
-    val topAppBarColors = TopAppBarDefaults.topAppBarColors()
-
     val overlappedFraction = scrollBehavior?.state?.overlappedFraction?.fastCoerceIn(0f, 1f) ?: 0f
 
     val targetColor = if (isThemed) {
@@ -85,6 +88,7 @@ fun husiAppBarContainerColor(scrollBehavior: TopAppBarScrollBehavior?): Color {
             overlappedFraction,
         )
     } else {
+        val topAppBarColors = TopAppBarDefaults.topAppBarColors()
         lerp(
             topAppBarColors.containerColor,
             topAppBarColors.scrolledContainerColor,
