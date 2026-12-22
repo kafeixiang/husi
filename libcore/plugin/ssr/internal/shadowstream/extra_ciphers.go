@@ -4,8 +4,8 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/des"
-	"crypto/md5"
 	"crypto/rc4"
+	"fmt"
 
 	"github.com/deatil/go-cryptobin/cipher/camellia"
 	"github.com/deatil/go-cryptobin/cipher/hc"
@@ -21,163 +21,97 @@ import (
 	"golang.org/x/crypto/cast5"    //nolint:staticcheck
 )
 
-type extraCipher struct {
-	keyLen     int
-	ivLen      int
-	encFactory func(key []byte, iv []byte) (cipher.Stream, error)
-	decFactory func(key []byte, iv []byte) (cipher.Stream, error)
-	key        []byte
+type cfb8Stream struct{ cipher.Block }
+
+func (b *cfb8Stream) IVSize() int                       { return b.BlockSize() }
+func (b *cfb8Stream) Encrypter(iv []byte) cipher.Stream { return mode.NewCFB8Encrypter(b.Block, iv) }
+func (b *cfb8Stream) Decrypter(iv []byte) cipher.Stream { return mode.NewCFB8Decrypter(b.Block, iv) }
+
+type ofbStream struct{ cipher.Block }
+
+func (b *ofbStream) IVSize() int { return b.BlockSize() }
+
+//nolint:staticcheck
+func (b *ofbStream) Encrypter(iv []byte) cipher.Stream { return cipher.NewOFB(b.Block, iv) }
+func (b *ofbStream) Decrypter(iv []byte) cipher.Stream { return b.Encrypter(iv) }
+
+type streamFactoryCipher struct {
+	ivLen   int
+	key     []byte
+	factory func(key, iv []byte) (cipher.Stream, error)
 }
 
-func (c *extraCipher) IVSize() int {
-	return c.ivLen
-}
+func (c *streamFactoryCipher) IVSize() int { return c.ivLen }
 
-func (c *extraCipher) Encrypter(iv []byte) cipher.Stream {
-	s, _ := c.encFactory(c.key, iv)
+func (c *streamFactoryCipher) Encrypter(iv []byte) cipher.Stream {
+	s, err := c.factory(c.key, iv)
+	if err != nil {
+		panic(err)
+	}
 	return s
 }
 
-func (c *extraCipher) Decrypter(iv []byte) cipher.Stream {
-	s, _ := c.decFactory(c.key, iv)
-	return s
+func (c *streamFactoryCipher) Decrypter(iv []byte) cipher.Stream {
+	return c.Encrypter(iv)
 }
 
-//nolint:staticcheck
-func blockCFBEnc(blockCreator func([]byte) (cipher.Block, error)) func([]byte, []byte) (cipher.Stream, error) {
-	return func(key, iv []byte) (cipher.Stream, error) {
-		blk, err := blockCreator(key)
-		if err != nil {
-			return nil, err
-		}
-		return cipher.NewCFBEncrypter(blk, iv), nil
+func newBlockCipher(key []byte, newBlock func([]byte) (cipher.Block, error), wrap func(cipher.Block) Cipher) (Cipher, error) {
+	blk, err := newBlock(key)
+	if err != nil {
+		return nil, err
 	}
+	return wrap(blk), nil
 }
 
-//nolint:staticcheck
-func blockCFBDec(blockCreator func([]byte) (cipher.Block, error)) func([]byte, []byte) (cipher.Stream, error) {
-	return func(key, iv []byte) (cipher.Stream, error) {
-		blk, err := blockCreator(key)
-		if err != nil {
-			return nil, err
-		}
-		return cipher.NewCFBDecrypter(blk, iv), nil
-	}
-}
-
-func blockCFB8Enc(blockCreator func([]byte) (cipher.Block, error)) func([]byte, []byte) (cipher.Stream, error) {
-	return func(key, iv []byte) (cipher.Stream, error) {
-		blk, err := blockCreator(key)
-		if err != nil {
-			return nil, err
-		}
-		return mode.NewCFB8Encrypter(blk, iv), nil
-	}
-}
-
-func blockCFB8Dec(blockCreator func([]byte) (cipher.Block, error)) func([]byte, []byte) (cipher.Stream, error) {
-	return func(key, iv []byte) (cipher.Stream, error) {
-		blk, err := blockCreator(key)
-		if err != nil {
-			return nil, err
-		}
-		return mode.NewCFB8Decrypter(blk, iv), nil
-	}
-}
-
-//nolint:staticcheck
-func blockOFB(blockCreator func([]byte) (cipher.Block, error)) func([]byte, []byte) (cipher.Stream, error) {
-	return func(key, iv []byte) (cipher.Stream, error) {
-		blk, err := blockCreator(key)
-		if err != nil {
-			return nil, err
-		}
-		return cipher.NewOFB(blk, iv), nil
-	}
-}
+func wrapCFB(b cipher.Block) Cipher  { return &cfbStream{b} }
+func wrapCFB8(b cipher.Block) Cipher { return &cfb8Stream{b} }
+func wrapOFB(b cipher.Block) Cipher  { return &ofbStream{b} }
 
 func NewExtraCipher(name string, key []byte) (Cipher, error) {
-	enc := blockCFBEnc
-	dec := blockCFBDec
-	enc8 := blockCFB8Enc
-	dec8 := blockCFB8Dec
-	ofb := blockOFB
-
 	switch name {
-	case "AES-128-CFB8":
-		return &extraCipher{16, 16, enc8(aes.NewCipher), dec8(aes.NewCipher), key}, nil
-	case "AES-192-CFB8":
-		return &extraCipher{24, 16, enc8(aes.NewCipher), dec8(aes.NewCipher), key}, nil
-	case "AES-256-CFB8":
-		return &extraCipher{32, 16, enc8(aes.NewCipher), dec8(aes.NewCipher), key}, nil
+	case "AES-128-CFB8", "AES-192-CFB8", "AES-256-CFB8":
+		return newBlockCipher(key, aes.NewCipher, wrapCFB8)
+	case "AES-128-OFB", "AES-192-OFB", "AES-256-OFB":
+		return newBlockCipher(key, aes.NewCipher, wrapOFB)
 
-	case "AES-128-OFB":
-		return &extraCipher{16, 16, ofb(aes.NewCipher), ofb(aes.NewCipher), key}, nil
-	case "AES-192-OFB":
-		return &extraCipher{24, 16, ofb(aes.NewCipher), ofb(aes.NewCipher), key}, nil
-	case "AES-256-OFB":
-		return &extraCipher{32, 16, ofb(aes.NewCipher), ofb(aes.NewCipher), key}, nil
-
-	case "CAMELLIA-128-CFB":
-		return &extraCipher{16, 16, enc(camellia.NewCipher), dec(camellia.NewCipher), key}, nil
-	case "CAMELLIA-192-CFB":
-		return &extraCipher{24, 16, enc(camellia.NewCipher), dec(camellia.NewCipher), key}, nil
-	case "CAMELLIA-256-CFB":
-		return &extraCipher{32, 16, enc(camellia.NewCipher), dec(camellia.NewCipher), key}, nil
-
-	case "CAMELLIA-128-CFB8":
-		return &extraCipher{16, 16, enc8(camellia.NewCipher), dec8(camellia.NewCipher), key}, nil
-	case "CAMELLIA-192-CFB8":
-		return &extraCipher{24, 16, enc8(camellia.NewCipher), dec8(camellia.NewCipher), key}, nil
-	case "CAMELLIA-256-CFB8":
-		return &extraCipher{32, 16, enc8(camellia.NewCipher), dec8(camellia.NewCipher), key}, nil
+	case "CAMELLIA-128-CFB", "CAMELLIA-192-CFB", "CAMELLIA-256-CFB":
+		return newBlockCipher(key, camellia.NewCipher, wrapCFB)
+	case "CAMELLIA-128-CFB8", "CAMELLIA-192-CFB8", "CAMELLIA-256-CFB8":
+		return newBlockCipher(key, camellia.NewCipher, wrapCFB8)
 
 	case "RC4-MD5-6":
-		return &extraCipher{16, 6, rc4Md5Factory, rc4Md5Factory, key}, nil
+		return &rc4Md5Cipher{key: key, ivLen: 6}, nil
 	case "RC4":
-		return &extraCipher{16, 0, rc4Factory, rc4Factory, key}, nil
+		return &streamFactoryCipher{ivLen: 0, key: key, factory: rc4Factory}, nil
 
 	case "BF-CFB":
-		bf := func(k []byte) (cipher.Block, error) { return blowfish.NewCipher(k) }
-		return &extraCipher{16, 8, enc(bf), dec(bf), key}, nil
+		return newBlockCipher(key, func(k []byte) (cipher.Block, error) { return blowfish.NewCipher(k) }, wrapCFB)
 	case "CAST5-CFB":
-		c5 := func(k []byte) (cipher.Block, error) { return cast5.NewCipher(k) }
-		return &extraCipher{16, 8, enc(c5), dec(c5), key}, nil
+		return newBlockCipher(key, func(k []byte) (cipher.Block, error) { return cast5.NewCipher(k) }, wrapCFB)
 	case "DES-CFB":
-		d := func(k []byte) (cipher.Block, error) { return des.NewCipher(k) }
-		return &extraCipher{8, 8, enc(d), dec(d), key}, nil
+		return newBlockCipher(key, des.NewCipher, wrapCFB)
 	case "IDEA-CFB":
-		id := func(k []byte) (cipher.Block, error) { return idea.NewCipher(k) }
-		return &extraCipher{16, 8, enc(id), dec(id), key}, nil
+		return newBlockCipher(key, idea.NewCipher, wrapCFB)
 	case "RC2-CFB":
-		r2 := func(k []byte) (cipher.Block, error) { return rc2.NewCipher(k, 16) }
-		return &extraCipher{16, 8, enc(r2), dec(r2), key}, nil
+		return newBlockCipher(key, func(k []byte) (cipher.Block, error) { return rc2.NewCipher(k, 16) }, wrapCFB)
 	case "SEED-CFB":
-		sd := func(k []byte) (cipher.Block, error) { return seed.NewCipher(k) }
-		return &extraCipher{16, 16, enc(sd), dec(sd), key}, nil
+		return newBlockCipher(key, seed.NewCipher, wrapCFB)
 
 	case "XSALSA20":
-		return &extraCipher{32, 24, xsalsa20Factory, xsalsa20Factory, key}, nil
+		return &streamFactoryCipher{ivLen: 24, key: key, factory: xsalsa20Factory}, nil
 	case "SALSA20":
-		return &extraCipher{32, 8, salsa20Factory, salsa20Factory, key}, nil
+		return &streamFactoryCipher{ivLen: 8, key: key, factory: salsa20Factory}, nil
 	case "RABBIT":
-		return &extraCipher{16, 8, rabbitFactory, rabbitFactory, key}, nil
+		return &streamFactoryCipher{ivLen: 8, key: key, factory: rabbitFactory}, nil
 	case "HC128":
-		return &extraCipher{16, 16, hc128Factory, hc128Factory, key}, nil
+		return &streamFactoryCipher{ivLen: 16, key: key, factory: hc128Factory}, nil
 	case "ZUC128":
-		return &extraCipher{16, 16, zuc128Factory, zuc128Factory, key}, nil
+		return &streamFactoryCipher{ivLen: 16, key: key, factory: zuc128Factory}, nil
 	}
-	return nil, ErrShortPacket
+	return nil, fmt.Errorf("unsupported cipher: %s", name)
 }
 
-func rc4Md5Factory(key, iv []byte) (cipher.Stream, error) {
-	h := md5.New()
-	h.Write(key)
-	h.Write(iv)
-	return rc4.NewCipher(h.Sum(nil))
-}
-
-func rc4Factory(key, iv []byte) (cipher.Stream, error) {
+func rc4Factory(key, _ []byte) (cipher.Stream, error) {
 	return rc4.NewCipher(key)
 }
 

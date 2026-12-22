@@ -9,7 +9,6 @@ import (
 
 var (
 	errTLS12TicketAuthIncorrectMagicNumber = errors.New("tls1.2_ticket_auth incorrect magic number")
-	errTLS12TicketAuthTooShortData         = errors.New("tls1.2_ticket_auth too short data")
 	errTLS12TicketAuthHMACError            = errors.New("tls1.2_ticket_auth hmac verifying failed")
 )
 
@@ -36,7 +35,7 @@ func register(name string, c obfsCreator, o int) {
 }
 
 func PickObfs(name string, b *Base) (Obfs, int, error) {
-	name = strings.ToLower(strings.TrimSuffix(name, "_compatible"))
+	name = strings.TrimSuffix(strings.ToLower(name), "_compatible")
 	if name == "" {
 		name = "plain"
 	}

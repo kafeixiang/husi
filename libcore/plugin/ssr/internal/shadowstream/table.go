@@ -8,7 +8,6 @@ import (
 )
 
 type TableCipher struct {
-	key []byte
 	enc tableCipherStream
 	dec tableCipherStream
 }
@@ -34,7 +33,6 @@ func (t *TableCipher) Decrypter(iv []byte) cipher.Stream {
 func Table(key []byte) (Cipher, error) {
 	enc, dec := newTableCipher(key)
 	return &TableCipher{
-		key: key,
 		enc: enc,
 		dec: dec,
 	}, nil

@@ -52,25 +52,27 @@ func AESCFB(key []byte) (Cipher, error) {
 	return &cfbStream{blk}, nil
 }
 
-type rc4Md5Key []byte
-
-func (k rc4Md5Key) IVSize() int {
-	return 16
+type rc4Md5Cipher struct {
+	key   []byte
+	ivLen int
 }
 
-func (k rc4Md5Key) Encrypter(iv []byte) cipher.Stream {
+func (c *rc4Md5Cipher) IVSize() int {
+	return c.ivLen
+}
+
+func (c *rc4Md5Cipher) Encrypter(iv []byte) cipher.Stream {
 	h := md5.New()
-	h.Write([]byte(k))
+	h.Write(c.key)
 	h.Write(iv)
-	rc4key := h.Sum(nil)
-	c, _ := rc4.NewCipher(rc4key)
-	return c
+	s, _ := rc4.NewCipher(h.Sum(nil))
+	return s
 }
 
-func (k rc4Md5Key) Decrypter(iv []byte) cipher.Stream {
-	return k.Encrypter(iv)
+func (c *rc4Md5Cipher) Decrypter(iv []byte) cipher.Stream {
+	return c.Encrypter(iv)
 }
 
 func RC4MD5(key []byte) (Cipher, error) {
-	return rc4Md5Key(key), nil
+	return &rc4Md5Cipher{key: key, ivLen: 16}, nil
 }

@@ -1,8 +1,24 @@
 package tools
 
 import (
+	"bytes"
+	crand "crypto/rand"
 	"encoding/binary"
 )
+
+func AppendRandBytes(b *bytes.Buffer, length int) {
+	if length <= 0 {
+		return
+	}
+	b.Grow(length)
+	var stackBuf [256]byte
+	for length > 0 {
+		n := min(length, len(stackBuf))
+		_, _ = crand.Read(stackBuf[:n])
+		b.Write(stackBuf[:n])
+		length -= n
+	}
+}
 
 type XorShift128Plus struct {
 	s [2]uint64

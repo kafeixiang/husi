@@ -6,6 +6,7 @@ import (
 	"hash/crc32"
 	randv2 "math/rand/v2"
 	"net"
+	"sync"
 
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/pool"
 )
@@ -25,6 +26,7 @@ func newRandomHead(b *Base) Obfs {
 type randomHeadConn struct {
 	net.Conn
 	*randomHead
+	writeMu       sync.Mutex
 	hasSentHeader bool
 	rawTransSent  bool
 	rawTransRecv  bool
@@ -36,18 +38,48 @@ func (r *randomHead) StreamConn(c net.Conn) net.Conn {
 }
 
 func (c *randomHeadConn) Read(b []byte) (int, error) {
-	if c.rawTransRecv {
+	c.writeMu.Lock()
+	recvDone := c.rawTransRecv
+	c.writeMu.Unlock()
+	if recvDone {
 		return c.Conn.Read(b)
 	}
+
 	buf := pool.Get(pool.RelayBufferSize)
-	defer pool.Put(buf)
-	_, _ = c.Conn.Read(buf)
+	_, err := c.Conn.Read(buf)
+	pool.Put(buf)
+	if err != nil {
+		return 0, err
+	}
+
+	c.writeMu.Lock()
 	c.rawTransRecv = true
-	_, _ = c.Write(nil)
-	return 0, nil
+	flushErr := c.flushPendingLocked()
+	c.writeMu.Unlock()
+	if flushErr != nil {
+		return 0, flushErr
+	}
+	return c.Conn.Read(b)
+}
+
+func (c *randomHeadConn) flushPendingLocked() error {
+	if c.rawTransSent || !c.rawTransRecv {
+		return nil
+	}
+	c.rawTransSent = true
+	if len(c.buf) == 0 {
+		return nil
+	}
+	pending := c.buf
+	c.buf = nil
+	_, err := c.Conn.Write(pending)
+	return err
 }
 
 func (c *randomHeadConn) Write(b []byte) (int, error) {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+
 	if c.rawTransSent {
 		return c.Conn.Write(b)
 	}
@@ -60,13 +92,16 @@ func (c *randomHeadConn) Write(b []byte) (int, error) {
 		_, _ = crand.Read(buf[:dataLength])
 		binary.LittleEndian.PutUint32(buf[dataLength:], 0xffffffff-crc32.ChecksumIEEE(buf[:dataLength]))
 		_, err := c.Conn.Write(buf)
-		return len(b), err
+		if err != nil {
+			return 0, err
+		}
+		return len(b), nil
 	}
 	if c.rawTransRecv {
-		_, err := c.Conn.Write(c.buf)
-		c.buf = nil
-		c.rawTransSent = true
-		return len(b), err
+		if err := c.flushPendingLocked(); err != nil {
+			return 0, err
+		}
+		return len(b), nil
 	}
 	return len(b), nil
 }

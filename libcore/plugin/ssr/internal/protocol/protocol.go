@@ -46,7 +46,7 @@ func register(name string, c protocolCreator, o int) {
 }
 
 func PickProtocol(name string, b *Base) (Protocol, error) {
-	name = strings.ToLower(strings.TrimSuffix(name, "_compatible"))
+	name = strings.TrimSuffix(strings.ToLower(name), "_compatible")
 	if name == "" {
 		name = "origin"
 	}

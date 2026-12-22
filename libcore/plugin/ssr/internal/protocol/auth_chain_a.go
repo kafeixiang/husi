@@ -3,15 +3,13 @@ package protocol
 import (
 	"bytes"
 	"crypto/cipher"
+	"crypto/hmac"
 	crand "crypto/rand"
 	"crypto/rc4"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
-	"log"
 	"net"
-	"strconv"
-	"strings"
 
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/core"
 	N "github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/net"
@@ -45,29 +43,11 @@ type authChainA struct {
 }
 
 func newAuthChainA(b *Base) Protocol {
-	a := &authChainA{
+	return &authChainA{
 		Base:     b,
 		authData: &authData{},
-		userData: &userData{},
+		userData: parseUserData(b.Param, b.Key, nil),
 		salt:     "auth_chain_a",
-	}
-	a.initUserData()
-	return a
-}
-
-func (a *authChainA) initUserData() {
-	params := strings.Split(a.Param, ":")
-	if len(params) > 1 {
-		if userID, err := strconv.ParseUint(params[0], 10, 32); err == nil {
-			binary.LittleEndian.PutUint32(a.userID[:], uint32(userID))
-			a.userKey = []byte(params[1])
-		} else {
-			log.Printf("Wrong protocol-param for %s, only digits are expected before ':'", a.salt)
-		}
-	}
-	if len(a.userKey) == 0 {
-		a.userKey = a.Key
-		_, _ = crand.Read(a.userID[:])
 	}
 }
 
@@ -99,21 +79,26 @@ func (a *authChainA) Decode(dst, src *bytes.Buffer) error {
 		_, _ = dst.ReadFrom(src)
 		return nil
 	}
+	if src.Len() <= 4 {
+		return nil
+	}
+
+	macKey := pool.Get(len(a.userKey) + 4)
+	defer pool.Put(macKey)
+	copy(macKey, a.userKey)
+
 	for src.Len() > 4 {
 		if len(a.lastServerHash) < 16 {
 			return errors.New("auth_chain: decode called before handshake initialized")
 		}
-		macKey := pool.Get(len(a.userKey) + 4)
-		defer pool.Put(macKey)
-		copy(macKey, a.userKey)
 		binary.LittleEndian.PutUint32(macKey[len(a.userKey):], a.recvID)
 
 		dataLength := int(binary.LittleEndian.Uint16(src.Bytes()[:2]) ^ binary.LittleEndian.Uint16(a.lastServerHash[14:16]))
 		randDataLength := a.randDataLength(dataLength, a.lastServerHash, &a.randomServer)
-		length := dataLength + randDataLength
-		if dataLength < 0 || randDataLength < 0 || length < 0 {
+		if randDataLength < 0 {
 			return errors.New("ssr crashing blocked")
 		}
+		length := dataLength + randDataLength
 
 		if length >= 4096 {
 			a.rawTrans = true
@@ -126,7 +111,7 @@ func (a *authChainA) Decode(dst, src *bytes.Buffer) error {
 		}
 
 		serverHash := tools.HmacMD5(macKey, src.Bytes()[:length+2])
-		if !bytes.Equal(serverHash[:2], src.Bytes()[length+2:length+4]) {
+		if !hmac.Equal(serverHash[:2], src.Bytes()[length+2:length+4]) {
 			a.rawTrans = true
 			src.Reset()
 			return errAuthChainChksumError
@@ -137,7 +122,7 @@ func (a *authChainA) Decode(dst, src *bytes.Buffer) error {
 		if dataLength > 0 && randDataLength > 0 {
 			pos += getRandStartPos(randDataLength, &a.randomServer)
 		}
-		if pos < 0 || pos+dataLength < 0 || dataLength < 0 || pos+dataLength > src.Len() {
+		if pos+dataLength > src.Len() {
 			return errors.New("ssr crashing blocked")
 		}
 
@@ -159,7 +144,9 @@ func (a *authChainA) Decode(dst, src *bytes.Buffer) error {
 func (a *authChainA) Encode(buf *bytes.Buffer, b []byte) error {
 	if !a.hasSentHeader {
 		dataLength := getDataLength(b)
-		a.packAuthData(buf, b[:dataLength])
+		if err := a.packAuthData(buf, b[:dataLength]); err != nil {
+			return err
+		}
 		b = b[dataLength:]
 		a.hasSentHeader = true
 	}
@@ -177,12 +164,16 @@ func (a *authChainA) DecodePacket(b []byte) ([]byte, error) {
 	if len(b) < 9 {
 		return nil, errAuthChainLengthError
 	}
-	if !bytes.Equal(tools.HmacMD5(a.userKey, b[:len(b)-1])[:1], b[len(b)-1:]) {
+	if !hmac.Equal(tools.HmacMD5(a.userKey, b[:len(b)-1])[:1], b[len(b)-1:]) {
 		return nil, errAuthChainChksumError
 	}
 	md5Data := tools.HmacMD5(a.Key, b[len(b)-8:len(b)-1])
 
-	randDataLength := udpGetRandLength(md5Data, &a.randomServer)
+	var rng tools.XorShift128Plus
+	randDataLength := udpGetRandLength(md5Data, &rng)
+	if len(b) < 8+randDataLength {
+		return nil, errAuthChainLengthError
+	}
 
 	key := core.Kdf(base64.StdEncoding.EncodeToString(a.userKey)+base64.StdEncoding.EncodeToString(md5Data), 16)
 	rc4Cipher, err := rc4.NewCipher(key)
@@ -195,30 +186,33 @@ func (a *authChainA) DecodePacket(b []byte) ([]byte, error) {
 }
 
 func (a *authChainA) EncodePacket(buf *bytes.Buffer, b []byte) error {
-	authData := pool.Get(3)
-	defer pool.Put(authData)
-	_, _ = crand.Read(authData)
+	var authData [3]byte
+	_, _ = crand.Read(authData[:])
 
-	md5Data := tools.HmacMD5(a.Key, authData)
+	md5Data := tools.HmacMD5(a.Key, authData[:])
 
-	randDataLength := udpGetRandLength(md5Data, &a.randomClient)
+	var rng tools.XorShift128Plus
+	randDataLength := udpGetRandLength(md5Data, &rng)
 
 	key := core.Kdf(base64.StdEncoding.EncodeToString(a.userKey)+base64.StdEncoding.EncodeToString(md5Data), 16)
 	rc4Cipher, err := rc4.NewCipher(key)
 	if err != nil {
 		return err
 	}
-	rc4Cipher.XORKeyStream(b, b)
 
+	start := buf.Len()
 	buf.Write(b)
+	encrypted := buf.Bytes()[start : start+len(b)]
+	rc4Cipher.XORKeyStream(encrypted, encrypted)
+
 	tools.AppendRandBytes(buf, randDataLength)
-	buf.Write(authData)
+	buf.Write(authData[:])
 	_ = binary.Write(buf, binary.LittleEndian, binary.LittleEndian.Uint32(a.userID[:])^binary.LittleEndian.Uint32(md5Data[:4]))
-	buf.Write(tools.HmacMD5(a.userKey, buf.Bytes())[:1])
+	buf.Write(tools.HmacMD5(a.userKey, buf.Bytes()[start:])[:1])
 	return nil
 }
 
-func (a *authChainA) packAuthData(poolBuf *bytes.Buffer, data []byte) {
+func (a *authChainA) packAuthData(poolBuf *bytes.Buffer, data []byte) error {
 	macKey := pool.Get(len(a.iv) + len(a.Key))
 	defer pool.Put(macKey)
 	copy(macKey, a.iv)
@@ -226,22 +220,23 @@ func (a *authChainA) packAuthData(poolBuf *bytes.Buffer, data []byte) {
 
 	tools.AppendRandBytes(poolBuf, 4)
 	a.lastClientHash = tools.HmacMD5(macKey, poolBuf.Bytes())
-	a.initRC4Cipher()
+	if err := a.initRC4Cipher(); err != nil {
+		poolBuf.Reset()
+		return err
+	}
 	poolBuf.Write(a.lastClientHash[:8])
 	_ = binary.Write(poolBuf, binary.LittleEndian, binary.LittleEndian.Uint32(a.userID[:])^binary.LittleEndian.Uint32(a.lastClientHash[8:12]))
-	err := a.putEncryptedData(poolBuf, a.userKey, [2]int{a.Overhead, 0}, a.salt)
-	if err != nil {
+	if err := a.putEncryptedData(poolBuf, a.userKey, [2]int{a.Overhead, 0}, a.salt); err != nil {
 		poolBuf.Reset()
-		return
+		return err
 	}
 	a.lastServerHash = tools.HmacMD5(a.userKey, poolBuf.Bytes()[12:])
 	poolBuf.Write(a.lastServerHash[:4])
 	a.packData(poolBuf, data)
+	return nil
 }
 
 func (a *authChainA) packData(poolBuf *bytes.Buffer, data []byte) {
-	a.encrypter.XORKeyStream(data, data)
-
 	macKey := pool.Get(len(a.userKey) + 4)
 	defer pool.Put(macKey)
 	copy(macKey, a.userKey)
@@ -263,14 +258,18 @@ func (a *authChainA) putMixedRandDataAndData(poolBuf *bytes.Buffer, data []byte)
 		tools.AppendRandBytes(poolBuf, randDataLength)
 		return
 	}
+	var startPos int
 	if randDataLength > 0 {
-		startPos := getRandStartPos(randDataLength, &a.randomClient)
+		startPos = getRandStartPos(randDataLength, &a.randomClient)
 		tools.AppendRandBytes(poolBuf, startPos)
-		poolBuf.Write(data)
-		tools.AppendRandBytes(poolBuf, randDataLength-startPos)
-		return
 	}
+	dataOffset := poolBuf.Len()
 	poolBuf.Write(data)
+	encrypted := poolBuf.Bytes()[dataOffset : dataOffset+len(data)]
+	a.encrypter.XORKeyStream(encrypted, encrypted)
+	if randDataLength > startPos {
+		tools.AppendRandBytes(poolBuf, randDataLength-startPos)
+	}
 }
 
 func getRandStartPos(length int, random *tools.XorShift128Plus) int {
@@ -280,27 +279,36 @@ func getRandStartPos(length int, random *tools.XorShift128Plus) int {
 	return int(int64(random.Next()%8589934609) % int64(length))
 }
 
+func chainFallbackRandLength(length int, random *tools.XorShift128Plus) int {
+	switch {
+	case length > 1300:
+		return int(random.Next() % 31)
+	case length > 900:
+		return int(random.Next() % 127)
+	case length > 400:
+		return int(random.Next() % 521)
+	default:
+		return int(random.Next() % 1021)
+	}
+}
+
 func (a *authChainA) getRandLength(length int, lastHash []byte, random *tools.XorShift128Plus) int {
 	if length > 1440 {
 		return 0
 	}
 	random.InitFromBinAndLength(lastHash, length)
-	if length > 1300 {
-		return int(random.Next() % 31)
-	}
-	if length > 900 {
-		return int(random.Next() % 127)
-	}
-	if length > 400 {
-		return int(random.Next() % 521)
-	}
-	return int(random.Next() % 1021)
+	return chainFallbackRandLength(length, random)
 }
 
-func (a *authChainA) initRC4Cipher() {
+func (a *authChainA) initRC4Cipher() error {
 	key := core.Kdf(base64.StdEncoding.EncodeToString(a.userKey)+base64.StdEncoding.EncodeToString(a.lastClientHash), 16)
-	a.encrypter, _ = rc4.NewCipher(key)
-	a.decrypter, _ = rc4.NewCipher(key)
+	var err error
+	a.encrypter, err = rc4.NewCipher(key)
+	if err != nil {
+		return err
+	}
+	a.decrypter, err = rc4.NewCipher(key)
+	return err
 }
 
 func udpGetRandLength(lastHash []byte, random *tools.XorShift128Plus) int {
