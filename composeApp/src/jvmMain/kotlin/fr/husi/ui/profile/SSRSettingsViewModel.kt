@@ -66,51 +66,17 @@ internal class SSRSettingsViewModel : ProfileEditorViewModel<SSRBean>() {
         udp = state.udp
     }
 
-    override fun setCustomConfig(config: String) {
-        _uiState.update { it.copy(customConfig = config) }
-    }
+    override fun setCustomConfig(config: String) = _uiState.update { it.copy(customConfig = config) }
+    override fun setCustomOutbound(outbound: String) = _uiState.update { it.copy(customOutbound = outbound) }
 
-    override fun setCustomOutbound(outbound: String) {
-        _uiState.update { it.copy(customOutbound = outbound) }
-    }
-
-    fun setName(name: String) {
-        _uiState.update { it.copy(name = name) }
-    }
-
-    fun setAddress(address: String) {
-        _uiState.update { it.copy(address = address) }
-    }
-
-    fun setPort(port: Int) {
-        _uiState.update { it.copy(port = port) }
-    }
-
-    fun setMethod(method: String) {
-        _uiState.update { it.copy(method = method) }
-    }
-
-    fun setPassword(password: String) {
-        _uiState.update { it.copy(password = password) }
-    }
-
-    fun setProtocol(protocol: String) {
-        _uiState.update { it.copy(protocol = protocol) }
-    }
-
-    fun setProtocolParam(param: String) {
-        _uiState.update { it.copy(protocolParam = param) }
-    }
-
-    fun setObfs(obfs: String) {
-        _uiState.update { it.copy(obfs = obfs) }
-    }
-
-    fun setObfsParam(param: String) {
-        _uiState.update { it.copy(obfsParam = param) }
-    }
-
-    fun setUdp(udp: Boolean) {
-        _uiState.update { it.copy(udp = udp) }
-    }
+    fun setName(name: String) = _uiState.update { it.copy(name = name) }
+    fun setAddress(address: String) = _uiState.update { it.copy(address = address) }
+    fun setPort(port: Int) = _uiState.update { it.copy(port = port) }
+    fun setMethod(method: String) = _uiState.update { it.copy(method = method) }
+    fun setPassword(password: String) = _uiState.update { it.copy(password = password) }
+    fun setProtocol(protocol: String) = _uiState.update { it.copy(protocol = protocol) }
+    fun setProtocolParam(param: String) = _uiState.update { it.copy(protocolParam = param) }
+    fun setObfs(obfs: String) = _uiState.update { it.copy(obfs = obfs) }
+    fun setObfsParam(param: String) = _uiState.update { it.copy(obfsParam = param) }
+    fun setUdp(udp: Boolean) = _uiState.update { it.copy(udp = udp) }
 }

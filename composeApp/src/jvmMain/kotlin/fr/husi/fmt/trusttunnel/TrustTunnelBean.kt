@@ -3,6 +3,9 @@ package fr.husi.fmt.trusttunnel
 import kotlinx.serialization.Serializable as KxsSerializable
 import fr.husi.fmt.AbstractBean
 import fr.husi.fmt.BeanConverters
+import fr.husi.fmt.copyFeatureFlag
+import fr.husi.fmt.copyFeatureIfBlank
+import fr.husi.fmt.copyFeatureIfDefault
 import fr.husi.fmt.migrateDeletedCongestionControl
 import fr.husi.fmt.migrateLegacyTlsFragment
 import fr.husi.io.BinaryInput
@@ -122,22 +125,14 @@ class TrustTunnelBean : AbstractBean() {
 
     override fun applyFeatureSettings(other: AbstractBean) {
         if (other !is TrustTunnelBean) return
-        if (allowInsecure) other.allowInsecure = true
-        if (utlsFingerprint.isNotBlank() && other.utlsFingerprint.isBlank()) {
-            other.utlsFingerprint = utlsFingerprint
-        }
-        if (ech) other.ech = true
-        if (echConfig.isNotBlank() && other.echConfig.isBlank()) other.echConfig = echConfig
-        if (tlsFragment.isNotBlank() && other.tlsFragment.isBlank()) {
-            other.tlsFragment = tlsFragment
-        }
-        if (tlsFragmentFallbackDelay.isNotBlank() && other.tlsFragmentFallbackDelay.isBlank()) {
-            other.tlsFragmentFallbackDelay = tlsFragmentFallbackDelay
-        }
-        if (healthCheck) other.healthCheck = true
-        if (quicCongestionControl != "bbr" && other.quicCongestionControl == "bbr") {
-            other.quicCongestionControl = quicCongestionControl
-        }
+        copyFeatureFlag(other, TrustTunnelBean::allowInsecure)
+        copyFeatureIfBlank(other, TrustTunnelBean::utlsFingerprint)
+        copyFeatureFlag(other, TrustTunnelBean::ech)
+        copyFeatureIfBlank(other, TrustTunnelBean::echConfig)
+        copyFeatureIfBlank(other, TrustTunnelBean::tlsFragment)
+        copyFeatureIfBlank(other, TrustTunnelBean::tlsFragmentFallbackDelay)
+        copyFeatureFlag(other, TrustTunnelBean::healthCheck)
+        copyFeatureIfDefault(other, TrustTunnelBean::quicCongestionControl, "bbr")
     }
 
     override val defaultPort get() = 443

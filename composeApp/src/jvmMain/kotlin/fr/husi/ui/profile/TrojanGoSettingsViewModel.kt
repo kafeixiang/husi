@@ -3,6 +3,7 @@ package fr.husi.ui.profile
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import fr.husi.fmt.trojan_go.TrojanGoBean
+import fr.husi.fmt.trojan_go.formatTrojanGoShadowsocksEncryption
 import fr.husi.ktx.applyDefaultValues
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,7 +82,7 @@ internal class TrojanGoSettingsViewModel : ProfileEditorViewModel<TrojanGoBean>(
         host = state.host
         path = state.path
         encryption = if (state.encryption == "ss") {
-            "ss;${state.ssMethod}:${state.ssPassword}"
+            formatTrojanGoShadowsocksEncryption(state.ssMethod, state.ssPassword)
         } else {
             "none"
         }
@@ -97,13 +98,8 @@ internal class TrojanGoSettingsViewModel : ProfileEditorViewModel<TrojanGoBean>(
         tcpFastOpen = state.tcpFastOpen
     }
 
-    override fun setCustomConfig(config: String) {
-        _uiState.update { it.copy(customConfig = config) }
-    }
-
-    override fun setCustomOutbound(outbound: String) {
-        _uiState.update { it.copy(customOutbound = outbound) }
-    }
+    override fun setCustomConfig(config: String) = _uiState.update { it.copy(customConfig = config) }
+    override fun setCustomOutbound(outbound: String) = _uiState.update { it.copy(customOutbound = outbound) }
 
     fun setName(name: String) = _uiState.update { it.copy(name = name) }
     fun setAddress(address: String) = _uiState.update { it.copy(address = address) }

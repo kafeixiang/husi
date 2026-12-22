@@ -2,6 +2,9 @@ package fr.husi.fmt.hysteria
 
 import fr.husi.fmt.AbstractBean
 import fr.husi.fmt.BeanConverters
+import fr.husi.fmt.copyFeatureFlag
+import fr.husi.fmt.copyFeatureIfBlank
+import fr.husi.fmt.copyFeatureIfDefault
 import fr.husi.fmt.ValidateResult
 import fr.husi.io.BinaryInput
 import fr.husi.io.BinaryOutput
@@ -250,33 +253,21 @@ class HysteriaBean : AbstractBean() {
 
     override fun applyFeatureSettings(other: AbstractBean) {
         if (other !is HysteriaBean) return
-        if (allowInsecure) other.allowInsecure = true
-        if (disableSNI) other.disableSNI = true
-        if (disableMtuDiscovery) other.disableMtuDiscovery = true
-        if (hopInterval != "10s" && other.hopInterval == "10s") other.hopInterval = hopInterval
-        if (ech) other.ech = true
-        if (echConfig.isNotBlank() && other.echConfig.isBlank()) other.echConfig = echConfig
-        if (congestionControl != CONGESTION_CONTROL_BBR && other.congestionControl == CONGESTION_CONTROL_BBR) {
-            other.congestionControl = congestionControl
-        }
-        if (bbrProfile != BBR_PROFILE_STANDARD && other.bbrProfile == BBR_PROFILE_STANDARD) {
-            other.bbrProfile = bbrProfile
-        }
-        if (!disableChromeParrot) other.disableChromeParrot = false
-        if (idleTimeout.isNotBlank() && other.idleTimeout.isBlank()) other.idleTimeout = idleTimeout
-        if (keepAlivePeriod.isNotBlank() && other.keepAlivePeriod.isBlank()) other.keepAlivePeriod = keepAlivePeriod
-        if (maxConcurrentStreams != 0 && other.maxConcurrentStreams == 0) {
-            other.maxConcurrentStreams = maxConcurrentStreams
-        }
-        if (initialPacketSize != 0 && other.initialPacketSize == 0) {
-            other.initialPacketSize = initialPacketSize
-        }
-        if (geckoMinPacketSize != 0 && other.geckoMinPacketSize == 0) {
-            other.geckoMinPacketSize = geckoMinPacketSize
-        }
-        if (geckoMaxPacketSize != 0 && other.geckoMaxPacketSize == 0) {
-            other.geckoMaxPacketSize = geckoMaxPacketSize
-        }
+        copyFeatureFlag(other, HysteriaBean::allowInsecure)
+        copyFeatureFlag(other, HysteriaBean::disableSNI)
+        copyFeatureFlag(other, HysteriaBean::disableMtuDiscovery)
+        copyFeatureIfDefault(other, HysteriaBean::hopInterval, "10s")
+        copyFeatureFlag(other, HysteriaBean::ech)
+        copyFeatureIfBlank(other, HysteriaBean::echConfig)
+        copyFeatureIfDefault(other, HysteriaBean::congestionControl, CONGESTION_CONTROL_BBR)
+        copyFeatureIfDefault(other, HysteriaBean::bbrProfile, BBR_PROFILE_STANDARD)
+        copyFeatureFlag(other, HysteriaBean::disableChromeParrot, defaultValue = true)
+        copyFeatureIfBlank(other, HysteriaBean::idleTimeout)
+        copyFeatureIfBlank(other, HysteriaBean::keepAlivePeriod)
+        copyFeatureIfDefault(other, HysteriaBean::maxConcurrentStreams, 0)
+        copyFeatureIfDefault(other, HysteriaBean::initialPacketSize, 0)
+        copyFeatureIfDefault(other, HysteriaBean::geckoMinPacketSize, 0)
+        copyFeatureIfDefault(other, HysteriaBean::geckoMaxPacketSize, 0)
     }
 
     override val defaultPort get() = 443

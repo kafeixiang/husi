@@ -1,7 +1,6 @@
 package fr.husi.ui.profile
 
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.AnnotatedString
 import fr.husi.compose.IconMaskColors
@@ -14,11 +13,11 @@ import fr.husi.compose.TextFieldPreference
 import fr.husi.compose.UIntegerTextField
 import fr.husi.compose.material3.Text
 import fr.husi.compose.preferenceGroup
+import fr.husi.fmt.trojan_go.TROJAN_GO_SS_METHODS
 import fr.husi.fmt.trojan_go.TrojanGoBean
 import fr.husi.ktx.contentOrUnset
 import fr.husi.resources.Res
 import fr.husi.resources.action_shadowsocks
-import fr.husi.resources.action_trojan_go
 import fr.husi.resources.allow_insecure
 import fr.husi.resources.allow_insecure_sum
 import fr.husi.resources.alpn
@@ -57,7 +56,19 @@ import fr.husi.ui.NavRoutes
 import me.zhanghai.compose.preference.ListPreferenceType
 import org.jetbrains.compose.resources.stringResource
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val TROJAN_GO_TRANSPORT_TYPES = listOf("original", "ws")
+private val TROJAN_GO_ENCRYPTION_TYPES = listOf("none", "ss")
+
+private fun trojanGoTransportLabel(type: String): String = when (type) {
+    "ws" -> "WebSocket (ws)"
+    else -> "Original (TCP)"
+}
+
+private fun trojanGoEncryptionLabel(encryption: String): String = when (encryption) {
+    "ss" -> "Shadowsocks"
+    else -> "None"
+}
+
 @Composable
 fun TrojanGoSettingsScreen(
     profileId: Long,
@@ -86,10 +97,16 @@ private fun LazyListScope.trojanGoSettings(
     uiState: TrojanGoUiState,
     viewModel: TrojanGoSettingsViewModel,
 ) {
-    val transportTypes = listOf("original", "ws")
-    val encryptionTypes = listOf("none", "ss")
-    val ssMethods = listOf("aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")
+    trojanGoBasicSection(uiState, viewModel)
+    trojanGoTransportSection(uiState, viewModel)
+    trojanGoShadowsocksSection(uiState, viewModel)
+    trojanGoMuxSection(uiState, viewModel)
+}
 
+private fun LazyListScope.trojanGoBasicSection(
+    uiState: TrojanGoUiState,
+    viewModel: TrojanGoSettingsViewModel,
+) {
     preferenceGroup(key = "name") {
         TextFieldPreference(
             value = uiState.name,
@@ -197,36 +214,27 @@ private fun LazyListScope.trojanGoSettings(
             },
         )
     }
+}
 
+private fun LazyListScope.trojanGoTransportSection(
+    uiState: TrojanGoUiState,
+    viewModel: TrojanGoSettingsViewModel,
+) {
     item("category_transport") {
         PreferenceCategory(text = { Text(stringResource(Res.string.network)) })
     }
     preferenceGroup(key = "transport") {
         ListPreference(
             value = uiState.type,
-            values = transportTypes,
+            values = TROJAN_GO_TRANSPORT_TYPES,
             onValueChange = { viewModel.setType(it) },
             title = { Text(stringResource(Res.string.network)) },
             icon = {
                 MaskedIcon(Res.drawable.compare_arrows, color = IconMaskColors.IconLightBlue)
             },
-            summary = {
-                Text(
-                    when (uiState.type) {
-                        "ws" -> "WebSocket (ws)"
-                        else -> "Original (TCP)"
-                    }
-                )
-            },
+            summary = { Text(trojanGoTransportLabel(uiState.type)) },
             type = ListPreferenceType.DROPDOWN_MENU,
-            valueToText = {
-                AnnotatedString(
-                    when (it) {
-                        "ws" -> "WebSocket (ws)"
-                        else -> "Original (TCP)"
-                    }
-                )
-            },
+            valueToText = { AnnotatedString(trojanGoTransportLabel(it)) },
         )
         if (uiState.type == "ws") {
             TextFieldPreference(
@@ -267,41 +275,32 @@ private fun LazyListScope.trojanGoSettings(
             valueToText = { it },
         )
     }
+}
 
+private fun LazyListScope.trojanGoShadowsocksSection(
+    uiState: TrojanGoUiState,
+    viewModel: TrojanGoSettingsViewModel,
+) {
     item("category_shadowsocks") {
         PreferenceCategory(text = { Text(stringResource(Res.string.action_shadowsocks)) })
     }
     preferenceGroup(key = "shadowsocks") {
         ListPreference(
             value = uiState.encryption,
-            values = encryptionTypes,
+            values = TROJAN_GO_ENCRYPTION_TYPES,
             onValueChange = { viewModel.setEncryption(it) },
             title = { Text(stringResource(Res.string.encryption)) },
             icon = {
                 MaskedIcon(Res.drawable.layers, color = IconMaskColors.IconLavender)
             },
-            summary = {
-                Text(
-                    when (uiState.encryption) {
-                        "ss" -> "Shadowsocks"
-                        else -> "None"
-                    }
-                )
-            },
+            summary = { Text(trojanGoEncryptionLabel(uiState.encryption)) },
             type = ListPreferenceType.DROPDOWN_MENU,
-            valueToText = {
-                AnnotatedString(
-                    when (it) {
-                        "ss" -> "Shadowsocks"
-                        else -> "None"
-                    }
-                )
-            },
+            valueToText = { AnnotatedString(trojanGoEncryptionLabel(it)) },
         )
         if (uiState.encryption == "ss") {
             ListPreference(
                 value = uiState.ssMethod,
-                values = ssMethods,
+                values = TROJAN_GO_SS_METHODS,
                 onValueChange = { viewModel.setSSMethod(it) },
                 title = { Text(stringResource(Res.string.enc_method)) },
                 icon = {
@@ -317,7 +316,12 @@ private fun LazyListScope.trojanGoSettings(
             )
         }
     }
+}
 
+private fun LazyListScope.trojanGoMuxSection(
+    uiState: TrojanGoUiState,
+    viewModel: TrojanGoSettingsViewModel,
+) {
     item("category_mux") {
         PreferenceCategory(text = { Text(stringResource(Res.string.mux_preference)) })
     }
