@@ -35,10 +35,8 @@ var (
 type Outbound struct {
 	outbound.Adapter
 	logger     logger.ContextLogger
-	dialer     N.Dialer
 	serverAddr M.Socksaddr
 	key        [trojan.KeyLength]byte
-	tlsConfig  tls.Config
 	tlsDialer  tls.Dialer
 	transport  adapter.V2RayClientTransport
 	ssCipher   *SSCipher
@@ -46,6 +44,9 @@ type Outbound struct {
 }
 
 func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options pluginoption.TrojanGoOutboundOptions) (adapter.Outbound, error) {
+	if logger == nil {
+		logger = log.NewNOPFactory().Logger()
+	}
 	outboundDialer, err := dialer.New(ctx, options.DialerOptions, options.ServerIsDomain())
 	if err != nil {
 		return nil, err
@@ -54,12 +55,11 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 	h := &Outbound{
 		Adapter:    outbound.NewAdapterWithDialerOptions(pluginoption.TypeTrojanGo, tag, options.Network.Build(), options.DialerOptions),
 		logger:     logger,
-		dialer:     outboundDialer,
 		serverAddr: options.ServerOptions.Build(),
 		key:        trojan.Key(options.Password),
 	}
 
-	// Always ensure TLS is enabled for Trojan-Go
+	// Always ensure TLS is enabled for Trojan-Go.
 	tlsOptions := options.TLS
 	if tlsOptions == nil {
 		tlsOptions = &option.OutboundTLSOptions{
@@ -75,7 +75,7 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		tlsOptions = &copied
 	}
 
-	h.tlsConfig, err = tls.NewClientWithOptions(tls.ClientOptions{
+	tlsConfig, err := tls.NewClientWithOptions(tls.ClientOptions{
 		Context:       ctx,
 		Logger:        logger,
 		ServerAddress: options.Server,
@@ -84,11 +84,11 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 	if err != nil {
 		return nil, err
 	}
-	h.tlsDialer = tls.NewDialer(outboundDialer, h.tlsConfig)
+	h.tlsDialer = tls.NewDialer(outboundDialer, tlsConfig)
 
 	// Transport layer (e.g. WebSocket)
 	if options.Transport != nil && options.Transport.Type != "" {
-		h.transport, err = v2ray.NewClientTransport(ctx, outboundDialer, h.serverAddr, common.PtrValueOrDefault(options.Transport), h.tlsConfig)
+		h.transport, err = v2ray.NewClientTransport(ctx, outboundDialer, h.serverAddr, common.PtrValueOrDefault(options.Transport), tlsConfig)
 		if err != nil {
 			return nil, E.Cause(err, "create client transport: ", options.Transport.Type)
 		}
@@ -107,7 +107,7 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		h.muxPool = NewSessionPool(h, options.Mux.Concurrency, options.Mux.IdleTimeout)
 	}
 
-	if options.Plugin != "" && logger != nil {
+	if options.Plugin != "" {
 		logger.Warn("trojan-go external transport plugin is not executed by built-in core: ", options.Plugin)
 	}
 
@@ -119,10 +119,8 @@ func (h *Outbound) dialUnderlay(ctx context.Context) (net.Conn, error) {
 	var err error
 	if h.transport != nil {
 		conn, err = h.transport.DialContext(ctx)
-	} else if h.tlsDialer != nil {
-		conn, err = h.tlsDialer.DialTLSContext(ctx, h.serverAddr)
 	} else {
-		conn, err = h.dialer.DialContext(ctx, N.NetworkTCP, h.serverAddr)
+		conn, err = h.tlsDialer.DialTLSContext(ctx, h.serverAddr)
 	}
 	if err != nil {
 		return nil, err

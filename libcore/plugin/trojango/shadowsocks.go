@@ -1,7 +1,6 @@
 package trojango
 
 import (
-	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/md5"
@@ -29,6 +28,14 @@ type SSCipher struct {
 	constructor func(key []byte) (cipher.AEAD, error)
 }
 
+func newAESGCM(key []byte) (cipher.AEAD, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
+}
+
 func kdf(password []byte, keySize int) []byte {
 	var b, prev []byte
 	h := md5.New()
@@ -48,31 +55,13 @@ func NewSSCipher(method, password string) (*SSCipher, error) {
 	switch method {
 	case "aes-128-gcm":
 		c.saltSize = 16
-		c.constructor = func(key []byte) (cipher.AEAD, error) {
-			block, err := aes.NewCipher(key)
-			if err != nil {
-				return nil, err
-			}
-			return cipher.NewGCM(block)
-		}
+		c.constructor = newAESGCM
 	case "aes-192-gcm":
 		c.saltSize = 24
-		c.constructor = func(key []byte) (cipher.AEAD, error) {
-			block, err := aes.NewCipher(key)
-			if err != nil {
-				return nil, err
-			}
-			return cipher.NewGCM(block)
-		}
+		c.constructor = newAESGCM
 	case "aes-256-gcm":
 		c.saltSize = 32
-		c.constructor = func(key []byte) (cipher.AEAD, error) {
-			block, err := aes.NewCipher(key)
-			if err != nil {
-				return nil, err
-			}
-			return cipher.NewGCM(block)
-		}
+		c.constructor = newAESGCM
 	case "chacha20-ietf-poly1305":
 		c.saltSize = 32
 		c.constructor = chacha20poly1305.New
@@ -176,30 +165,48 @@ func newSSWriter(w io.Writer, aead cipher.AEAD) *ssWriter {
 	}
 }
 
+func (w *ssWriter) writeChunk(plaintext []byte) error {
+	nr := len(plaintext)
+	offset := 2 + w.aead.Overhead()
+	w.buf[0], w.buf[1] = byte(nr>>8), byte(nr)
+	w.aead.Seal(w.buf[:0], w.nonce, w.buf[:2], nil)
+	incrementNonce(w.nonce)
+
+	w.aead.Seal(w.buf[offset:offset], w.nonce, plaintext, nil)
+	incrementNonce(w.nonce)
+
+	chunkLen := offset + nr + w.aead.Overhead()
+	_, err := w.w.Write(w.buf[:chunkLen])
+	return err
+}
+
 func (w *ssWriter) Write(b []byte) (int, error) {
-	n, err := w.ReadFrom(bytes.NewReader(b))
-	return int(n), err
+	total := 0
+	for len(b) > 0 {
+		chunk := b
+		if len(chunk) > payloadSizeMask {
+			chunk = b[:payloadSizeMask]
+		}
+		if err := w.writeChunk(chunk); err != nil {
+			return total, err
+		}
+		total += len(chunk)
+		b = b[len(chunk):]
+	}
+	return total, nil
 }
 
 func (w *ssWriter) ReadFrom(r io.Reader) (int64, error) {
 	var total int64
+	offset := 2 + w.aead.Overhead()
+	payloadBuf := w.buf[offset : offset+payloadSizeMask]
 	for {
-		offset := 2 + w.aead.Overhead()
-		payloadBuf := w.buf[offset : offset+payloadSizeMask]
 		nr, er := r.Read(payloadBuf)
 		if nr > 0 {
-			total += int64(nr)
-			w.buf[0], w.buf[1] = byte(nr>>8), byte(nr)
-			w.aead.Seal(w.buf[:0], w.nonce, w.buf[:2], nil)
-			incrementNonce(w.nonce)
-
-			w.aead.Seal(payloadBuf[:0], w.nonce, payloadBuf[:nr], nil)
-			incrementNonce(w.nonce)
-
-			chunkLen := offset + nr + w.aead.Overhead()
-			if _, ew := w.w.Write(w.buf[:chunkLen]); ew != nil {
+			if ew := w.writeChunk(payloadBuf[:nr]); ew != nil {
 				return total, ew
 			}
+			total += int64(nr)
 		}
 		if er != nil {
 			if errors.Is(er, io.EOF) {
@@ -259,15 +266,20 @@ func (r *ssReader) Read(b []byte) (int, error) {
 		return n, nil
 	}
 
-	n, err := r.readChunk()
-	if err != nil {
-		return 0, err
+	for {
+		n, err := r.readChunk()
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			continue
+		}
+		m := copy(b, r.buf[:n])
+		if m < n {
+			r.leftover = r.buf[m:n]
+		}
+		return m, nil
 	}
-	m := copy(b, r.buf[:n])
-	if m < n {
-		r.leftover = r.buf[m:n]
-	}
-	return m, nil
 }
 
 func incrementNonce(b []byte) {
