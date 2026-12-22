@@ -306,7 +306,7 @@ fun CapsuleHeader(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val appBarContainerColor = husiAppBarContainerColor(scrollBehavior)
-    val themedTopBarColor = husiThemedTopBarColor(scrollBehavior)
+    val themedTopBarColor = if (isThemedTopBarEnabled()) appBarContainerColor else null
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -314,7 +314,7 @@ fun CapsuleHeader(
                 input = HazeInput.Backdrop(hazeState),
                 style = CapsuleDefaults.blurStyle(tintColor = appBarContainerColor),
             )
-            .husiTopBarBackground(scrollBehavior),
+            .husiTopBarBackground(appBarContainerColor),
     ) {
         CompositionLocalProvider(
             LocalInThemedHeader provides true,

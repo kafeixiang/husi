@@ -72,6 +72,7 @@ import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import java.awt.Desktop
+import java.awt.desktop.AppReopenedListener
 import java.awt.event.HierarchyListener
 import java.io.RandomAccessFile
 import java.nio.file.Path
@@ -256,11 +257,14 @@ class DesktopMain(
                 exitApplication()
             }
 
-            LaunchedEffect(Unit) {
-                registerMacOSAppHandlers(
+            DisposableEffect(Unit) {
+                val unregister = registerMacOSAppHandlers(
                     onReopen = openWindow,
                     onQuit = ::exitGracefully,
                 )
+                onDispose {
+                    unregister()
+                }
             }
 
             val leaveWindow: () -> Unit = if (noTray) {
@@ -631,17 +635,19 @@ private fun requestMacOsForeground() {
 private fun registerMacOSAppHandlers(
     onReopen: () -> Unit,
     onQuit: () -> Unit,
-) {
-    if (!PlatformInfo.isMacOs) return
+): () -> Unit {
+    if (!PlatformInfo.isMacOs) return {}
     try {
-        if (!Desktop.isDesktopSupported()) return
+        if (!Desktop.isDesktopSupported()) return {}
         val desktop = Desktop.getDesktop()
-        val _ = runCatching {
-            desktop.addAppEventListener(java.awt.desktop.AppReopenedListener {
-                SwingUtilities.invokeLater(onReopen)
-            })
-        }
-        if (desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)) {
+        val reopenListener = AppReopenedListener { onReopen() }
+        val reopenRegistered = runCatching {
+            desktop.addAppEventListener(reopenListener)
+        }.onFailure {
+            Logs.w("register macOS reopen listener", it)
+        }.isSuccess
+        val quitRegistered = desktop.isSupported(Desktop.Action.APP_QUIT_HANDLER)
+        if (quitRegistered) {
             desktop.setQuitHandler { _, response ->
                 SwingUtilities.invokeLater {
                     onQuit()
@@ -649,8 +655,19 @@ private fun registerMacOSAppHandlers(
                 }
             }
         }
+        return {
+            if (reopenRegistered) {
+                val _ = runCatching { desktop.removeAppEventListener(reopenListener) }
+                    .onFailure { Logs.w("unregister macOS reopen listener", it) }
+            }
+            if (quitRegistered) {
+                val _ = runCatching { desktop.setQuitHandler(null) }
+                    .onFailure { Logs.w("unregister macOS quit handler", it) }
+            }
+        }
     } catch (e: Exception) {
         Logs.w("register macOS app handlers", e)
+        return {}
     }
 }
 
