@@ -8,6 +8,7 @@ import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 import fr.husi.fmt.singbox.SingBoxConstants
+
 @DeleteColumn.Entries(
     DeleteColumn(
         tableName = "proxy_entities",
@@ -75,112 +76,182 @@ class SagerDatabase_Migration_14_15 : AutoMigrationSpec
 )
 class SagerDatabase_Migration_22_23 : AutoMigrationSpec
 
+private const val COL_SSTP_BEAN = "sstpBean"
+
+private data class RuleColumnSpec(
+    val name: String,
+    val definition: String,
+    val selectExpr: String = "`$name`",
+)
+
+private suspend fun readTableColumns(
+    connection: SQLiteConnection,
+    tableName: String,
+): Map<String, String> {
+    val columns = linkedMapOf<String, String>()
+    connection.prepare("PRAGMA table_info(`$tableName`)").use { statement ->
+        while (statement.step()) {
+            columns[statement.getText(1)] = statement.getText(2)
+        }
+    }
+    return columns
+}
+
+private fun isLegacyRulesSchema(existingColumns: Map<String, String>): Boolean =
+    "tlsRecordFragment" in existingColumns ||
+        !existingColumns["tlsFragment"].equals("TEXT", ignoreCase = true)
+
+private fun buildTlsFragmentSelectExpr(existingColumns: Map<String, String>): String {
+    val hasTlsRecordFragment = "tlsRecordFragment" in existingColumns
+    val tlsFragmentIsText = existingColumns["tlsFragment"].equals("TEXT", ignoreCase = true)
+    return when {
+        tlsFragmentIsText && !hasTlsRecordFragment -> "`tlsFragment`"
+        hasTlsRecordFragment ->
+            """
+            CASE
+                WHEN `tlsFragment` != 0 THEN '${SingBoxConstants.TLS_FRAGMENT_SEGMENT}'
+                WHEN `tlsRecordFragment` != 0 THEN '${SingBoxConstants.TLS_FRAGMENT_RECORD}'
+                ELSE ''
+            END
+            """.trimIndent()
+        else ->
+            """
+            CASE
+                WHEN `tlsFragment` != 0 THEN '${SingBoxConstants.TLS_FRAGMENT_SEGMENT}'
+                ELSE ''
+            END
+            """.trimIndent()
+    }
+}
+
+private fun buildRuleColumnSpecs(
+    existingColumns: Map<String, String>,
+    includeResolveRouteOnly: Boolean,
+): List<RuleColumnSpec> = buildList {
+    add(RuleColumnSpec("id", "INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL"))
+    add(RuleColumnSpec("name", "TEXT NOT NULL"))
+    add(RuleColumnSpec("userOrder", "INTEGER NOT NULL"))
+    add(RuleColumnSpec("enabled", "INTEGER NOT NULL"))
+    add(RuleColumnSpec("invert", "INTEGER NOT NULL DEFAULT 0"))
+    add(RuleColumnSpec("domains", "TEXT NOT NULL"))
+    add(RuleColumnSpec("ip", "TEXT NOT NULL"))
+    add(RuleColumnSpec("port", "TEXT NOT NULL"))
+    add(RuleColumnSpec("sourcePort", "TEXT NOT NULL"))
+    add(RuleColumnSpec("network", "TEXT NOT NULL"))
+    add(RuleColumnSpec("source", "TEXT NOT NULL"))
+    add(RuleColumnSpec("protocol", "TEXT NOT NULL"))
+    add(RuleColumnSpec("clientType", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("packages", "TEXT NOT NULL"))
+    add(RuleColumnSpec("packageNameRegex", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("ssid", "TEXT NOT NULL"))
+    add(RuleColumnSpec("bssid", "TEXT NOT NULL"))
+    add(RuleColumnSpec("clashMode", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("networkType", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("networkIsExpensive", "INTEGER NOT NULL DEFAULT 0"))
+    add(RuleColumnSpec("networkInterfaceAddress", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("action", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("dnsOnly", "INTEGER NOT NULL DEFAULT 0"))
+    add(RuleColumnSpec("outbound", "INTEGER NOT NULL"))
+    add(RuleColumnSpec("overrideAddress", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("overridePort", "INTEGER NOT NULL DEFAULT 0"))
+    add(RuleColumnSpec("tlsFragment", "TEXT NOT NULL DEFAULT ''", buildTlsFragmentSelectExpr(existingColumns)))
+    add(RuleColumnSpec("tlsFragmentFallbackDelay", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("tlsSpoof", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("tlsSpoofMethod", "TEXT NOT NULL DEFAULT ''"))
+    if (includeResolveRouteOnly) {
+        add(
+            RuleColumnSpec(
+                name = "resolveRouteOnly",
+                definition = "INTEGER NOT NULL DEFAULT 0",
+                selectExpr = if ("resolveRouteOnly" in existingColumns) "`resolveRouteOnly`" else "0",
+            ),
+        )
+    }
+    add(RuleColumnSpec("resolveStrategy", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("resolveDisableCache", "INTEGER NOT NULL DEFAULT 0"))
+    add(RuleColumnSpec("resolveRewriteTTL", "INTEGER NOT NULL DEFAULT -1"))
+    add(RuleColumnSpec("resolveClientSubnet", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("sniffTimeout", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("sniffers", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("customConfig", "TEXT NOT NULL DEFAULT ''"))
+    add(RuleColumnSpec("customDnsConfig", "TEXT NOT NULL DEFAULT ''"))
+}
+
+private suspend fun rebuildRulesTable(
+    connection: SQLiteConnection,
+    existingColumns: Map<String, String>,
+    includeResolveRouteOnly: Boolean,
+) {
+    val columns = buildRuleColumnSpecs(existingColumns, includeResolveRouteOnly)
+    val columnDefs = columns.joinToString(",\n            ") { "`${it.name}` ${it.definition}" }
+    val insertCols = columns.joinToString(", ") { "`${it.name}`" }
+    val selectExprs = columns.joinToString(",\n            ") { it.selectExpr }
+
+    connection.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS `_new_rules` (
+            $columnDefs
+        )
+        """.trimIndent(),
+    )
+    connection.execSQL(
+        """
+        INSERT INTO `_new_rules` ($insertCols)
+        SELECT
+            $selectExprs
+        FROM `rules`
+        """.trimIndent(),
+    )
+    connection.execSQL("DROP TABLE `rules`")
+    connection.execSQL("ALTER TABLE `_new_rules` RENAME TO `rules`")
+}
+
+private suspend fun ensureProxyEntityColumn(
+    connection: SQLiteConnection,
+    existingColumns: Map<String, String>,
+    column: String,
+) {
+    if (column !in existingColumns) {
+        connection.execSQL("ALTER TABLE `proxy_entities` ADD COLUMN `$column` BLOB DEFAULT NULL")
+    }
+}
+
 object SagerDatabase_Migration_27_28 : Migration(27, 28) {
     override suspend fun migrate(connection: SQLiteConnection) {
-        connection.execSQL(
-            """
-            CREATE TABLE IF NOT EXISTS `_new_rules` (
-                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                `name` TEXT NOT NULL,
-                `userOrder` INTEGER NOT NULL,
-                `enabled` INTEGER NOT NULL,
-                `invert` INTEGER NOT NULL DEFAULT 0,
-                `domains` TEXT NOT NULL,
-                `ip` TEXT NOT NULL,
-                `port` TEXT NOT NULL,
-                `sourcePort` TEXT NOT NULL,
-                `network` TEXT NOT NULL,
-                `source` TEXT NOT NULL,
-                `protocol` TEXT NOT NULL,
-                `clientType` TEXT NOT NULL DEFAULT '',
-                `packages` TEXT NOT NULL,
-                `packageNameRegex` TEXT NOT NULL DEFAULT '',
-                `ssid` TEXT NOT NULL,
-                `bssid` TEXT NOT NULL,
-                `clashMode` TEXT NOT NULL DEFAULT '',
-                `networkType` TEXT NOT NULL DEFAULT '',
-                `networkIsExpensive` INTEGER NOT NULL DEFAULT 0,
-                `networkInterfaceAddress` TEXT NOT NULL DEFAULT '',
-                `action` TEXT NOT NULL DEFAULT '',
-                `dnsOnly` INTEGER NOT NULL DEFAULT 0,
-                `outbound` INTEGER NOT NULL,
-                `overrideAddress` TEXT NOT NULL DEFAULT '',
-                `overridePort` INTEGER NOT NULL DEFAULT 0,
-                `tlsFragment` TEXT NOT NULL DEFAULT '',
-                `tlsFragmentFallbackDelay` TEXT NOT NULL DEFAULT '',
-                `tlsSpoof` TEXT NOT NULL DEFAULT '',
-                `tlsSpoofMethod` TEXT NOT NULL DEFAULT '',
-                `resolveStrategy` TEXT NOT NULL DEFAULT '',
-                `resolveDisableCache` INTEGER NOT NULL DEFAULT 0,
-                `resolveRewriteTTL` INTEGER NOT NULL DEFAULT -1,
-                `resolveClientSubnet` TEXT NOT NULL DEFAULT '',
-                `sniffTimeout` TEXT NOT NULL DEFAULT '',
-                `sniffers` TEXT NOT NULL DEFAULT '',
-                `customConfig` TEXT NOT NULL DEFAULT '',
-                `customDnsConfig` TEXT NOT NULL DEFAULT ''
-            )
-            """.trimIndent(),
-        )
-        connection.execSQL(
-            """
-            INSERT INTO `_new_rules` (
-                `id`, `name`, `userOrder`, `enabled`, `invert`,
-                `domains`, `ip`, `port`, `sourcePort`, `network`, `source`, `protocol`,
-                `clientType`, `packages`, `packageNameRegex`, `ssid`, `bssid`, `clashMode`,
-                `networkType`, `networkIsExpensive`, `networkInterfaceAddress`,
-                `action`, `dnsOnly`, `outbound`,
-                `overrideAddress`, `overridePort`,
-                `tlsFragment`, `tlsFragmentFallbackDelay`, `tlsSpoof`, `tlsSpoofMethod`,
-                `resolveStrategy`, `resolveDisableCache`, `resolveRewriteTTL`, `resolveClientSubnet`,
-                `sniffTimeout`, `sniffers`, `customConfig`, `customDnsConfig`
-            )
-            SELECT
-                `id`, `name`, `userOrder`, `enabled`, `invert`,
-                `domains`, `ip`, `port`, `sourcePort`, `network`, `source`, `protocol`,
-                `clientType`, `packages`, `packageNameRegex`, `ssid`, `bssid`, `clashMode`,
-                `networkType`, `networkIsExpensive`, `networkInterfaceAddress`,
-                `action`, `dnsOnly`, `outbound`,
-                `overrideAddress`, `overridePort`,
-                CASE
-                    WHEN `tlsFragment` != 0 THEN '${SingBoxConstants.TLS_FRAGMENT_SEGMENT}'
-                    WHEN `tlsRecordFragment` != 0 THEN '${SingBoxConstants.TLS_FRAGMENT_RECORD}'
-                    ELSE ''
-                END,
-                `tlsFragmentFallbackDelay`, `tlsSpoof`, `tlsSpoofMethod`,
-                `resolveStrategy`, `resolveDisableCache`, `resolveRewriteTTL`, `resolveClientSubnet`,
-                `sniffTimeout`, `sniffers`, `customConfig`, `customDnsConfig`
-            FROM `rules`
-            """.trimIndent(),
-        )
-        connection.execSQL("DROP TABLE `rules`")
-        connection.execSQL("ALTER TABLE `_new_rules` RENAME TO `rules`")
-        connection.execSQL("ALTER TABLE `proxy_entities` ADD COLUMN `sstpBean` BLOB DEFAULT NULL")
+        val ruleColumns = readTableColumns(connection, "rules")
+        rebuildRulesTable(connection, ruleColumns, includeResolveRouteOnly = false)
+        val proxyColumns = readTableColumns(connection, "proxy_entities")
+        ensureProxyEntityColumn(connection, proxyColumns, COL_SSTP_BEAN)
     }
 }
 
 private val FORK_PROXY_ENTITY_COLUMNS = listOf(
     "ssrBean",
     "trojanGoBean",
+    COL_SSTP_BEAN,
     "ikev2Bean",
     "customPluginBean",
 )
 
 private suspend fun ensureForkProxyEntityColumns(connection: SQLiteConnection) {
-    val existing = mutableSetOf<String>()
-    connection.prepare("PRAGMA table_info(`proxy_entities`)").use { statement ->
-        while (statement.step()) {
-            existing.add(statement.getText(1))
-        }
-    }
+    val existing = readTableColumns(connection, "proxy_entities")
     for (column in FORK_PROXY_ENTITY_COLUMNS) {
-        if (column !in existing) {
-            connection.execSQL("ALTER TABLE `proxy_entities` ADD COLUMN `$column` BLOB DEFAULT NULL")
-        }
+        ensureProxyEntityColumn(connection, existing, column)
+    }
+}
+
+private suspend fun ensureV30RulesSchema(connection: SQLiteConnection) {
+    val existing = readTableColumns(connection, "rules")
+    if (isLegacyRulesSchema(existing)) {
+        rebuildRulesTable(connection, existing, includeResolveRouteOnly = true)
+    } else if ("resolveRouteOnly" !in existing) {
+        connection.execSQL("ALTER TABLE `rules` ADD COLUMN `resolveRouteOnly` INTEGER NOT NULL DEFAULT 0")
     }
 }
 
 object SagerDatabase_Migration_29_30 : Migration(29, 30) {
     override suspend fun migrate(connection: SQLiteConnection) {
+        ensureV30RulesSchema(connection)
         ensureForkProxyEntityColumns(connection)
     }
 }

@@ -10,7 +10,9 @@ import androidx.sqlite.execSQL
 import fr.husi.fmt.BeanConverters
 import fr.husi.fmt.singbox.SingBoxConstants
 import fr.husi.fmt.socks.SOCKSBean
+import fr.husi.fmt.ssr.SSRBean
 import fr.husi.fmt.sstp.SSTPBean
+import fr.husi.fmt.trojan_go.TrojanGoBean
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
@@ -321,5 +323,124 @@ class Room3CompatibilityTest {
         verifyMigration("schemas/fr.husi.database.SagerDatabase/28.json", version = 28, addForkColumnsBeforeOpen = false)
         verifyMigration("schemas/fr.husi.database.SagerDatabase/29.json", version = 29, addForkColumnsBeforeOpen = false)
         verifyMigration("schemas/fr.husi.database.SagerDatabase/29.json", version = 29, addForkColumnsBeforeOpen = true)
+    }
+
+    @Test
+    fun `room 3 migrates legacy fork v28 schema to v30 without losing data`() = runBlocking {
+        val directory = createTempDirectory("husi-room3-fork-v28-").toFile()
+        val file = directory.resolve("profiles.db")
+        try {
+            val ssrBlob = BeanConverters.serialize(
+                SSRBean().apply {
+                    name = "legacy-ssr"
+                    serverAddress = "ssr.example.com"
+                    serverPort = 8388
+                    method = "aes-256-cfb"
+                    password = "ssr-password"
+                    protocol = "auth_aes128_md5"
+                    protocolParam = "1001:secret"
+                    obfs = "tls1.2_ticket_auth"
+                    obfsParam = "example.com"
+                },
+            )
+            val trojanGoBlob = BeanConverters.serialize(
+                TrojanGoBean().apply {
+                    name = "legacy-trojan-go"
+                    serverAddress = "tgo.example.com"
+                    serverPort = 443
+                    password = "tgo-password"
+                    sni = "tgo.example.com"
+                },
+            )
+            createDatabaseFromSchemaJson(
+                file = file,
+                schemaFile = "schemas/fr.husi.database.SagerDatabase/27.json",
+                version = 28,
+            ) { connection ->
+                connection.execSQL("ALTER TABLE `proxy_entities` ADD COLUMN `ssrBean` BLOB DEFAULT NULL")
+                connection.execSQL("ALTER TABLE `proxy_entities` ADD COLUMN `trojanGoBean` BLOB DEFAULT NULL")
+                connection.execSQL(
+                    "INSERT INTO proxy_groups (id, userOrder, ungrouped, name, type, subscription, `order`) " +
+                        "VALUES (1, 0, 0, 'legacy-group', 0, NULL, 0)",
+                )
+                connection.prepare(
+                    "INSERT INTO proxy_entities (id, groupId, type, userOrder, tx, rx, status, ping, ssrBean) " +
+                        "VALUES (1, 1, ?, 0, 0, 0, 0, 0, ?)",
+                ).use { statement ->
+                    statement.bindLong(1, ProxyEntity.TYPE_SSR.toLong())
+                    statement.bindBlob(2, ssrBlob)
+                    statement.step()
+                }
+                connection.prepare(
+                    "INSERT INTO proxy_entities (id, groupId, type, userOrder, tx, rx, status, ping, trojanGoBean) " +
+                        "VALUES (2, 1, ?, 1, 0, 0, 0, 0, ?)",
+                ).use { statement ->
+                    statement.bindLong(1, ProxyEntity.TYPE_TROJAN_GO.toLong())
+                    statement.bindBlob(2, trojanGoBlob)
+                    statement.step()
+                }
+                val insertPrefix =
+                    "INSERT INTO rules (id, name, userOrder, enabled, domains, ip, port, sourcePort, " +
+                        "network, source, protocol, packages, ssid, bssid, outbound, " +
+                        "tlsFragment, tlsRecordFragment, tlsFragmentFallbackDelay) VALUES "
+                connection.execSQL(
+                    "$insertPrefix(1, 'segment-rule', 1, 1, '', '', '', '', '', '', '', '', '', '', 0, 1, 0, '250ms')",
+                )
+                connection.execSQL(
+                    "$insertPrefix(2, 'record-rule', 2, 1, '', '', '', '', '', '', '', '', '', '', 0, 0, 1, '')",
+                )
+                connection.execSQL(
+                    "$insertPrefix(3, 'plain-rule', 3, 1, '', '', '', '', '', '', '', '', '', '', 0, 0, 0, '')",
+                )
+                connection.execSQL(
+                    "INSERT INTO remote_servers (id, userOrder, name, url, secret) " +
+                        "VALUES (9, 1, 'fork-v28', 'https://example.com', 'fork-tok')",
+                )
+            }
+            val database = Room.databaseBuilder<SagerDatabase>(file.absolutePath)
+                .addMigrations(
+                    SagerDatabase_Migration_27_28,
+                    SagerDatabase_Migration_29_30,
+                )
+                .fallbackToDestructiveMigration(true)
+                .setDriver(BundledSQLiteDriver())
+                .build()
+            try {
+                assertEquals("fork-tok", database.remoteServerDao().getById(9L)?.secret)
+
+                val ssrEntity = assertNotNull(database.proxyDao().getById(1L))
+                assertEquals(ProxyEntity.TYPE_SSR, ssrEntity.type)
+                assertEquals("ssr.example.com", ssrEntity.ssrBean?.serverAddress)
+                assertEquals("1001:secret", ssrEntity.ssrBean?.protocolParam)
+
+                val trojanGoEntity = assertNotNull(database.proxyDao().getById(2L))
+                assertEquals(ProxyEntity.TYPE_TROJAN_GO, trojanGoEntity.type)
+                assertEquals("tgo.example.com", trojanGoEntity.trojanGoBean?.serverAddress)
+                assertEquals("tgo-password", trojanGoEntity.trojanGoBean?.password)
+
+                val rules = database.rulesDao().allRules().first().associateBy { it.id }
+                assertEquals(SingBoxConstants.TLS_FRAGMENT_SEGMENT, rules.getValue(1L).tlsFragment)
+                assertEquals("250ms", rules.getValue(1L).tlsFragmentFallbackDelay)
+                assertEquals(SingBoxConstants.TLS_FRAGMENT_RECORD, rules.getValue(2L).tlsFragment)
+                assertEquals("", rules.getValue(3L).tlsFragment)
+                assertEquals(false, rules.getValue(1L).resolveRouteOnly)
+
+                val sstpProxy = ProxyEntity(
+                    groupId = 1L,
+                    type = ProxyEntity.TYPE_SSTP,
+                    sstpBean = SSTPBean().apply {
+                        name = "post-migration-sstp"
+                        serverAddress = "sstp.example.com"
+                        serverPort = 443
+                    },
+                )
+                sstpProxy.id = database.proxyDao().addProxy(sstpProxy)
+                assertEquals("sstp.example.com", database.proxyDao().getById(sstpProxy.id)?.sstpBean?.serverAddress)
+            } finally {
+                database.close()
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 }
