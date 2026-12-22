@@ -79,7 +79,7 @@ func (r *Reader) WriteTo(w io.Writer) (n int64, err error) {
 	for {
 		nr, er := r.Reader.Read(buf)
 		if nr > 0 {
-			r.XORKeyStream(buf, buf[:nr])
+			r.XORKeyStream(buf[:nr], buf[:nr])
 			nw, ew := w.Write(buf[:nr])
 			n += int64(nw)
 			if ew != nil {

@@ -34,18 +34,6 @@ func UnpackInplace(pkt []byte, s Cipher) ([]byte, error) {
 	return dst, nil
 }
 
-func Unpack(dst, pkt []byte, s Cipher) ([]byte, error) {
-	if len(pkt) < s.IVSize() {
-		return nil, ErrShortPacket
-	}
-	if len(dst) < len(pkt)-s.IVSize() {
-		return nil, io.ErrShortBuffer
-	}
-	iv := pkt[:s.IVSize()]
-	s.Decrypter(iv).XORKeyStream(dst, pkt[len(iv):])
-	return dst[:len(pkt)-len(iv)], nil
-}
-
 type PacketConn struct {
 	N.EnhancePacketConn
 	Cipher
@@ -60,12 +48,15 @@ const maxPacketSize = 64 * 1024
 func (c *PacketConn) WriteTo(b []byte, addr net.Addr) (int, error) {
 	buf := pool.Get(maxPacketSize)
 	defer pool.Put(buf)
-	buf, err := Pack(buf, b, c.Cipher)
+	packed, err := Pack(buf, b, c.Cipher)
 	if err != nil {
 		return 0, err
 	}
-	_, err = c.EnhancePacketConn.WriteTo(buf, addr)
-	return len(b), err
+	_, err = c.EnhancePacketConn.WriteTo(packed, addr)
+	if err != nil {
+		return 0, err
+	}
+	return len(b), nil
 }
 
 func (c *PacketConn) ReadFrom(b []byte) (int, net.Addr, error) {

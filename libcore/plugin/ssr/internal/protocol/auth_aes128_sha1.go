@@ -2,14 +2,11 @@ package protocol
 
 import (
 	"bytes"
-	crand "crypto/rand"
+	"crypto/hmac"
 	"encoding/binary"
-	"log"
 	"math"
 	randv2 "math/rand/v2"
 	"net"
-	"strconv"
-	"strings"
 
 	N "github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/net"
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/pool"
@@ -44,29 +41,12 @@ type authAES128 struct {
 }
 
 func newAuthAES128SHA1(b *Base) Protocol {
-	a := &authAES128{
+	fn := &authAES128Function{salt: "auth_aes128_sha1", hmac: tools.HmacSHA1, hashDigest: tools.SHA1Sum}
+	return &authAES128{
 		Base:               b,
 		authData:           &authData{},
-		authAES128Function: &authAES128Function{salt: "auth_aes128_sha1", hmac: tools.HmacSHA1, hashDigest: tools.SHA1Sum},
-		userData:           &userData{},
-	}
-	a.initUserData()
-	return a
-}
-
-func (a *authAES128) initUserData() {
-	params := strings.Split(a.Param, ":")
-	if len(params) > 1 {
-		if userID, err := strconv.ParseUint(params[0], 10, 32); err == nil {
-			binary.LittleEndian.PutUint32(a.userID[:], uint32(userID))
-			a.userKey = a.hashDigest([]byte(params[1]))
-		} else {
-			log.Printf("Wrong protocol-param for %s, only digits are expected before ':'", a.salt)
-		}
-	}
-	if len(a.userKey) == 0 {
-		a.userKey = a.Key
-		_, _ = crand.Read(a.userID[:])
+		authAES128Function: fn,
+		userData:           parseUserData(b.Param, b.Key, fn.hashDigest),
 	}
 }
 
@@ -97,12 +77,17 @@ func (a *authAES128) Decode(dst, src *bytes.Buffer) error {
 		_, _ = dst.ReadFrom(src)
 		return nil
 	}
+	if src.Len() <= 4 {
+		return nil
+	}
+
+	macKey := pool.Get(len(a.userKey) + 4)
+	defer pool.Put(macKey)
+	copy(macKey, a.userKey)
+
 	for src.Len() > 4 {
-		macKey := pool.Get(len(a.userKey) + 4)
-		defer pool.Put(macKey)
-		copy(macKey, a.userKey)
 		binary.LittleEndian.PutUint32(macKey[len(a.userKey):], a.recvID)
-		if !bytes.Equal(a.hmac(macKey, src.Bytes()[:2])[:2], src.Bytes()[2:4]) {
+		if !hmac.Equal(a.hmac(macKey, src.Bytes()[:2])[:2], src.Bytes()[2:4]) {
 			src.Reset()
 			return errAuthAES128MACError
 		}
@@ -117,7 +102,7 @@ func (a *authAES128) Decode(dst, src *bytes.Buffer) error {
 			break
 		}
 
-		if !bytes.Equal(a.hmac(macKey, src.Bytes()[:length-4])[:4], src.Bytes()[length-4:length]) {
+		if !hmac.Equal(a.hmac(macKey, src.Bytes()[:length-4])[:4], src.Bytes()[length-4:length]) {
 			a.rawTrans = true
 			src.Reset()
 			return errAuthAES128ChksumError
@@ -146,7 +131,9 @@ func (a *authAES128) Encode(buf *bytes.Buffer, b []byte) error {
 	fullDataLength := len(b)
 	if !a.hasSentHeader {
 		dataLength := getDataLength(b)
-		a.packAuthData(buf, b[:dataLength])
+		if err := a.packAuthData(buf, b[:dataLength]); err != nil {
+			return err
+		}
 		b = b[dataLength:]
 		a.hasSentHeader = true
 	}
@@ -164,7 +151,7 @@ func (a *authAES128) DecodePacket(b []byte) ([]byte, error) {
 	if len(b) < 4 {
 		return nil, errAuthAES128LengthError
 	}
-	if !bytes.Equal(a.hmac(a.Key, b[:len(b)-4])[:4], b[len(b)-4:]) {
+	if !hmac.Equal(a.hmac(a.Key, b[:len(b)-4])[:4], b[len(b)-4:]) {
 		return nil, errAuthAES128ChksumError
 	}
 	return b[:len(b)-4], nil
@@ -231,9 +218,9 @@ func (a *authAES128) getRandDataLengthForPackData(dataLength, fullDataLength int
 	return trapezoidRandom(revLength, -0.3)
 }
 
-func (a *authAES128) packAuthData(poolBuf *bytes.Buffer, data []byte) {
+func (a *authAES128) packAuthData(poolBuf *bytes.Buffer, data []byte) error {
 	if len(data) == 0 {
-		return
+		return nil
 	}
 	dataLength := len(data)
 	randDataLength := a.getRandDataLengthForPackAuthData(dataLength)
@@ -248,15 +235,15 @@ func (a *authAES128) packAuthData(poolBuf *bytes.Buffer, data []byte) {
 	poolBuf.WriteByte(byte(randv2.IntN(256)))
 	poolBuf.Write(a.hmac(macKey, poolBuf.Bytes())[:6])
 	poolBuf.Write(a.userID[:])
-	err := a.authData.putEncryptedData(poolBuf, a.userKey, [2]int{packedAuthDataLength, randDataLength}, a.salt)
-	if err != nil {
+	if err := a.putEncryptedData(poolBuf, a.userKey, [2]int{packedAuthDataLength, randDataLength}, a.salt); err != nil {
 		poolBuf.Reset()
-		return
+		return err
 	}
 	poolBuf.Write(a.hmac(macKey, poolBuf.Bytes()[7:])[:4])
 	tools.AppendRandBytes(poolBuf, randDataLength)
 	poolBuf.Write(data)
 	poolBuf.Write(a.hmac(a.userKey, poolBuf.Bytes())[:4])
+	return nil
 }
 
 func (a *authAES128) getRandDataLengthForPackAuthData(size int) int {

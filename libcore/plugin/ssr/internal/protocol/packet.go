@@ -20,7 +20,10 @@ func (c *PacketConn) WriteTo(b []byte, addr net.Addr) (int, error) {
 		return 0, err
 	}
 	_, err = c.EnhancePacketConn.WriteTo(buf.Bytes(), addr)
-	return len(b), err
+	if err != nil {
+		return 0, err
+	}
+	return len(b), nil
 }
 
 func (c *PacketConn) ReadFrom(b []byte) (int, net.Addr, error) {

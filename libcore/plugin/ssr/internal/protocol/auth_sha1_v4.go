@@ -163,7 +163,7 @@ func (a *authSHA1V4) packAuthData(poolBuf *bytes.Buffer, data []byte) {
 	a.packRandData(poolBuf, randDataLength)
 	a.putAuthData(poolBuf)
 	poolBuf.Write(data)
-	poolBuf.Write(tools.HmacSHA1(key, poolBuf.Bytes()[poolBuf.Len()-packedAuthDataLength+10:])[:10])
+	poolBuf.Write(tools.HmacSHA1(key, poolBuf.Bytes()[poolBuf.Len()-packedAuthDataLength+tools.HmacSHA1Len:])[:tools.HmacSHA1Len])
 }
 
 func (a *authSHA1V4) packRandData(poolBuf *bytes.Buffer, size int) {

@@ -90,7 +90,7 @@ func PickCipher(name string, key []byte, password string) (Cipher, error) {
 	name = strings.TrimSuffix(name, "-COMPATIBLE")
 
 	switch name {
-	case "DUMMY", "NONE", "PLAIN":
+	case "", "DUMMY", "NONE", "PLAIN":
 		return &dummy{}, nil
 	case "BLOWFISH-CFB", "BLOWFISH":
 		name = "BF-CFB"

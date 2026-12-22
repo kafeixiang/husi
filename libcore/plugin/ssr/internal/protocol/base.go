@@ -7,13 +7,13 @@ import (
 	crand "crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
-	"log"
 	randv2 "math/rand/v2"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/core"
-	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/pool"
 )
 
 type Base struct {
@@ -25,6 +25,25 @@ type Base struct {
 type userData struct {
 	userKey []byte
 	userID  [4]byte
+}
+
+func parseUserData(param string, fallbackKey []byte, keyTransform func([]byte) []byte) *userData {
+	u := &userData{}
+	if idStr, pass, ok := strings.Cut(param, ":"); ok {
+		if userID, err := strconv.ParseUint(idStr, 10, 32); err == nil {
+			binary.LittleEndian.PutUint32(u.userID[:], uint32(userID))
+			if keyTransform != nil {
+				u.userKey = keyTransform([]byte(pass))
+			} else {
+				u.userKey = []byte(pass)
+			}
+		}
+	}
+	if len(u.userKey) == 0 {
+		u.userKey = fallbackKey
+		_, _ = crand.Read(u.userID[:])
+	}
+	return u
 }
 
 type authData struct {
@@ -54,9 +73,8 @@ func (a *authData) putAuthData(buf *bytes.Buffer) {
 }
 
 func (a *authData) putEncryptedData(b *bytes.Buffer, userKey []byte, paddings [2]int, salt string) error {
-	encrypt := pool.Get(16)
-	defer pool.Put(encrypt)
-	binary.LittleEndian.PutUint32(encrypt, uint32(time.Now().Unix()))
+	var encrypt [16]byte
+	binary.LittleEndian.PutUint32(encrypt[:], uint32(time.Now().Unix()))
 	copy(encrypt[4:], a.clientID[:])
 	binary.LittleEndian.PutUint32(encrypt[8:], a.connectionID)
 	binary.LittleEndian.PutUint16(encrypt[12:], uint16(paddings[0]))
@@ -65,14 +83,11 @@ func (a *authData) putEncryptedData(b *bytes.Buffer, userKey []byte, paddings [2
 	cipherKey := core.Kdf(base64.StdEncoding.EncodeToString(userKey)+salt, 16)
 	block, err := aes.NewCipher(cipherKey)
 	if err != nil {
-		log.Printf("New cipher error: %s", err.Error())
 		return err
 	}
-	iv := bytes.Repeat([]byte{0}, 16)
-	cbcCipher := cipher.NewCBCEncrypter(block, iv)
+	var zeroIV [16]byte
+	cipher.NewCBCEncrypter(block, zeroIV[:]).CryptBlocks(encrypt[:], encrypt[:])
 
-	cbcCipher.CryptBlocks(encrypt, encrypt)
-
-	b.Write(encrypt)
+	b.Write(encrypt[:])
 	return nil
 }

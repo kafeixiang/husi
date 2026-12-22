@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strings"
 
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/adapter/outbound"
@@ -21,6 +20,7 @@ import (
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/core"
 	EN "github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/net"
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/obfs"
+	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/pool"
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/protocol"
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/shadowstream"
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/ssr/internal/socks5"
@@ -55,12 +55,7 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		dialer:     outboundDialer,
 		serverAddr: options.ServerOptions.Build(),
 	}
-	// SSR protocol compatibility: strip "_compatible" suffix and normalize defaults
-	cipherName := strings.ToLower(strings.TrimSuffix(options.Method, "_compatible"))
-	if cipherName == "none" || cipherName == "plain" || cipherName == "" {
-		cipherName = "dummy"
-	}
-	coreCipher, err := core.PickCipher(cipherName, nil, options.Password)
+	coreCipher, err := core.PickCipher(options.Method, nil, options.Password)
 	if err != nil {
 		return nil, fmt.Errorf("ssr cipher initialize error: %w", err)
 	}
@@ -69,23 +64,15 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		ivSize int
 		key    []byte
 	)
-	if cipherName == "dummy" {
-		ivSize = 0
+	switch c := h.cipher.(type) {
+	case *core.StreamCipher:
+		ivSize = c.IVSize()
+		key = c.Key
+	default:
 		key = core.Kdf(options.Password, 16)
-	} else {
-		streamCipher, ok := h.cipher.(*core.StreamCipher)
-		if !ok {
-			return nil, fmt.Errorf("%s is not none or a supported stream cipher in ssr", cipherName)
-		}
-		ivSize = streamCipher.IVSize()
-		key = streamCipher.Key
 	}
 
-	obfsName := strings.ToLower(strings.TrimSuffix(options.Obfs, "_compatible"))
-	if obfsName == "" {
-		obfsName = "plain"
-	}
-	ssrObfs, obfsOverhead, err := obfs.PickObfs(obfsName, &obfs.Base{
+	ssrObfs, obfsOverhead, err := obfs.PickObfs(options.Obfs, &obfs.Base{
 		Host:   options.Server,
 		Port:   int(options.ServerPort),
 		Key:    key,
@@ -96,11 +83,7 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 		return nil, E.Cause(err, "initialize obfs")
 	}
 
-	protocolName := strings.ToLower(strings.TrimSuffix(options.Protocol, "_compatible"))
-	if protocolName == "" {
-		protocolName = "origin"
-	}
-	ssrProtocol, err := protocol.PickProtocol(protocolName, &protocol.Base{
+	ssrProtocol, err := protocol.PickProtocol(options.Protocol, &protocol.Base{
 		Key:      key,
 		Overhead: obfsOverhead,
 		Param:    options.ProtocolParam,
@@ -172,41 +155,48 @@ type ssPacketConn struct {
 }
 
 func (spc *ssPacketConn) WriteTo(b []byte, addr net.Addr) (int, error) {
-	packet, err := socks5.EncodeUDPPacket(socks5.ParseAddrToSocksAddr(addr), b)
-	if err != nil {
-		return 0, err
+	targetAddr := socks5.ParseAddrToSocksAddr(addr)
+	if targetAddr == nil {
+		return 0, errors.New("address is invalid")
 	}
-	_, err = spc.EnhancePacketConn.WriteTo(packet[3:], spc.rAddr)
+	buf := pool.GetBuffer()
+	defer pool.PutBuffer(buf)
+	buf.Grow(len(targetAddr) + len(b))
+	buf.Write(targetAddr)
+	buf.Write(b)
+	_, err := spc.EnhancePacketConn.WriteTo(buf.Bytes(), spc.rAddr)
 	if err != nil {
 		return 0, err
 	}
 	return len(b), nil
 }
 
-func (spc *ssPacketConn) ReadFrom(b []byte) (int, net.Addr, error) {
-	n, _, e := spc.EnhancePacketConn.ReadFrom(b)
-	if e != nil {
-		return 0, nil, e
-	}
-
-	addr := socks5.SplitAddr(b[:n])
+func parseSocks5TargetAddr(b []byte) (socks5.Addr, net.Addr, error) {
+	addr := socks5.SplitAddr(b)
 	if addr == nil {
-		return 0, nil, errors.New("parse addr error")
+		return nil, nil, errors.New("parse addr error")
 	}
-
-	var rAddr net.Addr
 	if udpAddr := addr.UDPAddr(); udpAddr != nil {
-		rAddr = udpAddr
-	} else {
-		socksAddr := M.ParseSocksaddr(addr.String())
-		if !socksAddr.IsValid() {
-			return 0, nil, errors.New("parse addr error")
-		}
-		rAddr = socksAddr
+		return addr, udpAddr, nil
 	}
+	socksAddr := M.ParseSocksaddr(addr.String())
+	if !socksAddr.IsValid() {
+		return nil, nil, errors.New("parse addr error")
+	}
+	return addr, socksAddr, nil
+}
 
+func (spc *ssPacketConn) ReadFrom(b []byte) (int, net.Addr, error) {
+	n, _, err := spc.EnhancePacketConn.ReadFrom(b)
+	if err != nil {
+		return 0, nil, err
+	}
+	addr, rAddr, err := parseSocks5TargetAddr(b[:n])
+	if err != nil {
+		return 0, nil, err
+	}
 	copy(b, b[len(addr):n])
-	return n - len(addr), rAddr, e
+	return n - len(addr), rAddr, nil
 }
 
 func (spc *ssPacketConn) WaitReadFrom() (data []byte, put func(), addr net.Addr, err error) {
@@ -214,30 +204,12 @@ func (spc *ssPacketConn) WaitReadFrom() (data []byte, put func(), addr net.Addr,
 	if err != nil {
 		return nil, nil, nil, err
 	}
-
-	_addr := socks5.SplitAddr(data)
-	if _addr == nil {
+	rawAddr, rAddr, err := parseSocks5TargetAddr(data)
+	if err != nil {
 		if put != nil {
 			put()
 		}
-		return nil, nil, nil, errors.New("parse addr error")
+		return nil, nil, nil, err
 	}
-
-	var rAddr net.Addr
-	if udpAddr := _addr.UDPAddr(); udpAddr != nil {
-		rAddr = udpAddr
-	} else {
-		socksAddr := M.ParseSocksaddr(_addr.String())
-		if !socksAddr.IsValid() {
-			if put != nil {
-				put()
-			}
-			return nil, nil, nil, errors.New("parse addr error")
-		}
-		rAddr = socksAddr
-	}
-	addr = rAddr
-
-	data = data[len(_addr):]
-	return
+	return data[len(rawAddr):], put, rAddr, nil
 }
