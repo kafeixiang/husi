@@ -5,22 +5,32 @@ object YamlParser {
     private data class Line(val indent: Int, val text: String)
 
     fun parse(yamlText: String): Any? {
-        val rawLines = yamlText.lines()
         val lines = mutableListOf<Line>()
 
-        for (raw in rawLines) {
+        for (raw in yamlText.lineSequence()) {
             val lineWithoutComment = removeComment(raw)
             val trimmed = lineWithoutComment.trim()
             if (trimmed.isEmpty() || trimmed == "---" || trimmed == "...") continue
 
-            val expanded = lineWithoutComment.replace("\t", "  ")
-            val indent = expanded.takeWhile { it == ' ' }.length
+            val indent = countIndent(lineWithoutComment)
             lines.add(Line(indent, trimmed))
         }
 
         if (lines.isEmpty()) return null
 
-        return parseBlock(lines, 0, lines[0].indent).first
+        return parseBlock(lines, 0).first
+    }
+
+    private fun countIndent(line: String): Int {
+        var indent = 0
+        for (c in line) {
+            when (c) {
+                ' ' -> indent++
+                '\t' -> indent += 2
+                else -> break
+            }
+        }
+        return indent
     }
 
     private fun removeComment(line: String): String {
@@ -51,14 +61,47 @@ object YamlParser {
         return line
     }
 
-    private fun parseBlock(lines: List<Line>, startIndex: Int, minIndent: Int): Pair<Any?, Int> {
+    private fun isSeqItem(text: String): Boolean = text.startsWith("- ") || text == "-"
+
+    private fun parseBlock(lines: List<Line>, startIndex: Int): Pair<Any?, Int> {
         if (startIndex >= lines.size) return Pair(null, startIndex)
 
         val firstLine = lines[startIndex]
-        return if (firstLine.text.startsWith("- ") || firstLine.text == "-") {
+        return if (isSeqItem(firstLine.text)) {
             parseBlockSequence(lines, startIndex, firstLine.indent)
         } else {
             parseBlockMapping(lines, startIndex, firstLine.indent)
+        }
+    }
+
+    /**
+     * Parses a `key: value` entry (optionally followed by a nested block indented deeper than [parentIndent]).
+     * Returns the next line index if [text] contained an unquoted colon, or `null` otherwise.
+     */
+    private fun parseKeyValueEntry(
+        lines: List<Line>,
+        index: Int,
+        text: String,
+        parentIndent: Int,
+        targetMap: MutableMap<String, Any?>,
+    ): Int? {
+        val colonIdx = findUnquotedColon(text)
+        if (colonIdx < 0) return null
+
+        val key = unquote(text.substring(0, colonIdx).trim())
+        val valText = text.substring(colonIdx + 1).trim()
+        return if (valText.isEmpty()) {
+            if (index + 1 < lines.size && lines[index + 1].indent > parentIndent) {
+                val [subVal, nextIdx] = parseBlock(lines, index + 1)
+                targetMap[key] = subVal
+                nextIdx
+            } else {
+                targetMap[key] = null
+                index + 1
+            }
+        } else {
+            targetMap[key] = parseScalar(valText)
+            index + 1
         }
     }
 
@@ -69,79 +112,43 @@ object YamlParser {
         while (index < lines.size) {
             val line = lines[index]
             if (line.indent < seqIndent) break
-            if (line.indent > seqIndent && !line.text.startsWith("- ") && line.text != "-") {
+            if (line.indent > seqIndent && !isSeqItem(line.text)) {
                 index++
                 continue
             }
+            if (!isSeqItem(line.text)) break
 
-            if (line.text.startsWith("- ") || line.text == "-") {
-                val itemText = line.text.removePrefix("-").trim()
-                if (itemText.isEmpty()) {
-                    if (index + 1 < lines.size && lines[index + 1].indent > seqIndent) {
-                        val [itemVal, nextIdx] = parseBlock(lines, index + 1, lines[index + 1].indent)
-                        list.add(itemVal)
-                        index = nextIdx
-                    } else {
-                        list.add(null)
-                        index++
-                    }
-                } else if (itemText.startsWith("{") || itemText.startsWith("[")) {
+            val itemText = line.text.removePrefix("-").trim()
+            if (itemText.isEmpty()) {
+                if (index + 1 < lines.size && lines[index + 1].indent > seqIndent) {
+                    val [itemVal, nextIdx] = parseBlock(lines, index + 1)
+                    list.add(itemVal)
+                    index = nextIdx
+                } else {
+                    list.add(null)
+                    index++
+                }
+            } else if (itemText.startsWith("{") || itemText.startsWith("[")) {
+                list.add(parseScalar(itemText))
+                index++
+            } else {
+                val mapItem = mutableMapOf<String, Any?>()
+                val afterFirst = parseKeyValueEntry(lines, index, itemText, seqIndent, mapItem)
+                if (afterFirst == null) {
                     list.add(parseScalar(itemText))
                     index++
-                } else if (containsUnquotedColon(itemText)) {
-                    val mapItem = mutableMapOf<String, Any?>()
-                    val colonIdx = findUnquotedColon(itemText)
-                    val key = unquote(itemText.substring(0, colonIdx).trim())
-                    val valText = itemText.substring(colonIdx + 1).trim()
-
-                    if (valText.isEmpty()) {
-                        if (index + 1 < lines.size && lines[index + 1].indent > seqIndent) {
-                            val [subVal, nextIdx] = parseBlock(lines, index + 1, lines[index + 1].indent)
-                            mapItem[key] = subVal
-                            index = nextIdx
-                        } else {
-                            mapItem[key] = null
-                            index++
-                        }
-                    } else {
-                        mapItem[key] = parseScalar(valText)
-                        index++
-                    }
-
+                } else {
+                    index = afterFirst
                     val mapItemIndent = line.indent
                     while (index < lines.size) {
                         val subLine = lines[index]
                         if (subLine.indent <= seqIndent) break
-                        if (subLine.indent == mapItemIndent && (subLine.text.startsWith("- ") || subLine.text == "-")) break
-                        if (containsUnquotedColon(subLine.text)) {
-                            val cIdx = findUnquotedColon(subLine.text)
-                            val subKey = unquote(subLine.text.substring(0, cIdx).trim())
-                            val subValText = subLine.text.substring(cIdx + 1).trim()
-
-                            if (subValText.isEmpty()) {
-                                if (index + 1 < lines.size && lines[index + 1].indent > subLine.indent) {
-                                    val [subVal, nextIdx] = parseBlock(lines, index + 1, lines[index + 1].indent)
-                                    mapItem[subKey] = subVal
-                                    index = nextIdx
-                                } else {
-                                    mapItem[subKey] = null
-                                    index++
-                                }
-                            } else {
-                                mapItem[subKey] = parseScalar(subValText)
-                                index++
-                            }
-                        } else {
-                            index++
-                        }
+                        if (subLine.indent == mapItemIndent && isSeqItem(subLine.text)) break
+                        index = parseKeyValueEntry(lines, index, subLine.text, subLine.indent, mapItem)
+                            ?: (index + 1)
                     }
                     list.add(mapItem)
-                } else {
-                    list.add(parseScalar(itemText))
-                    index++
                 }
-            } else {
-                break
             }
         }
 
@@ -159,35 +166,17 @@ object YamlParser {
                 index++
                 continue
             }
-
-            if (containsUnquotedColon(line.text)) {
-                val colonIdx = findUnquotedColon(line.text)
-                val key = unquote(line.text.substring(0, colonIdx).trim())
-                val valText = line.text.substring(colonIdx + 1).trim()
-
-                if (valText.isEmpty()) {
-                    if (index + 1 < lines.size && lines[index + 1].indent > mapIndent) {
-                        val [subVal, nextIdx] = parseBlock(lines, index + 1, lines[index + 1].indent)
-                        map[key] = subVal
-                        index = nextIdx
-                    } else {
-                        map[key] = null
-                        index++
-                    }
-                } else {
-                    map[key] = parseScalar(valText)
-                    index++
-                }
-            } else {
-                index++
-            }
+            index = parseKeyValueEntry(lines, index, line.text, mapIndent, map) ?: (index + 1)
         }
 
         return Pair(map, index)
     }
 
-    private fun containsUnquotedColon(s: String): Boolean {
-        return findUnquotedColon(s) >= 0
+    private fun prevNonWhitespaceChar(s: String, beforeIndex: Int): Char? {
+        for (j in beforeIndex - 1 downTo 0) {
+            if (!s[j].isWhitespace()) return s[j]
+        }
+        return null
     }
 
     private fun findUnquotedColon(s: String, isFlow: Boolean = false): Int {
@@ -206,15 +195,22 @@ object YamlParser {
                 escape = true
                 continue
             }
-            if (c == '\'' && !inDouble) inSingle = !inSingle
-            else if (c == '"' && !inSingle) inDouble = !inDouble
-            else if (!inSingle && !inDouble) {
-                if (c == '[' || c == '{') bracketDepth++
-                else if (c == ']' || c == '}') bracketDepth--
-                else if (c == ':' && bracketDepth == 0) {
-                    val prevNonWhitespace = s.substring(0, i).trimEnd().lastOrNull()
-                    val keyWasQuoted = prevNonWhitespace == '"' || prevNonWhitespace == '\''
-                    if (isFlow || keyWasQuoted || i == s.length - 1 || s[i + 1].isWhitespace() || s[i + 1] == '{' || s[i + 1] == '[' || s[i + 1] == '"' || s[i + 1] == '\'') {
+            if (c == '\'' && !inDouble) {
+                inSingle = !inSingle
+            } else if (c == '"' && !inSingle) {
+                inDouble = !inDouble
+            } else if (!inSingle && !inDouble) {
+                if (c == '[' || c == '{') {
+                    bracketDepth++
+                } else if (c == ']' || c == '}') {
+                    if (bracketDepth > 0) bracketDepth--
+                } else if (c == ':' && bracketDepth == 0) {
+                    val prevChar = prevNonWhitespaceChar(s, i)
+                    val keyWasQuoted = prevChar == '"' || prevChar == '\''
+                    if (isFlow || keyWasQuoted || i == s.length - 1 ||
+                        s[i + 1].isWhitespace() || s[i + 1] == '{' || s[i + 1] == '[' ||
+                        s[i + 1] == '"' || s[i + 1] == '\''
+                    ) {
                         return i
                     }
                 }
@@ -234,7 +230,10 @@ object YamlParser {
             return parseFlowSequence(trimmed)
         }
 
-        if ((trimmed.startsWith("\"") && trimmed.endsWith("\"")) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+        if (trimmed.length >= 2 &&
+            ((trimmed.startsWith("\"") && trimmed.endsWith("\"")) ||
+                (trimmed.startsWith("'") && trimmed.endsWith("'")))
+        ) {
             return unquote(trimmed)
         }
 
@@ -252,8 +251,7 @@ object YamlParser {
         if (inner.isEmpty()) return emptyMap()
 
         val map = mutableMapOf<String, Any?>()
-        val tokens = splitFlowTokens(inner)
-        for (token in tokens) {
+        for (token in splitFlowTokens(inner)) {
             val colonIdx = findUnquotedColon(token, isFlow = true)
             if (colonIdx >= 0) {
                 val k = unquote(token.substring(0, colonIdx).trim())
@@ -268,12 +266,7 @@ object YamlParser {
         val inner = s.substring(1, s.length - 1).trim()
         if (inner.isEmpty()) return emptyList()
 
-        val list = mutableListOf<Any?>()
-        val tokens = splitFlowTokens(inner)
-        for (token in tokens) {
-            list.add(parseScalar(token))
-        }
-        return list
+        return splitFlowTokens(inner).map { parseScalar(it) }
     }
 
     private fun splitFlowTokens(s: String): List<String> {
@@ -282,7 +275,7 @@ object YamlParser {
         var inDouble = false
         var escape = false
         var bracketDepth = 0
-        var current = StringBuilder()
+        val current = StringBuilder()
 
         for (i in s.indices) {
             val c = s[i]
@@ -296,15 +289,20 @@ object YamlParser {
                 escape = true
                 continue
             }
-            if (c == '\'' && !inDouble) inSingle = !inSingle
-            else if (c == '"' && !inSingle) inDouble = !inDouble
-            else if (!inSingle && !inDouble) {
-                if (c == '[' || c == '{') bracketDepth++
-                else if (c == ']' || c == '}') bracketDepth--
+            if (c == '\'' && !inDouble) {
+                inSingle = !inSingle
+            } else if (c == '"' && !inSingle) {
+                inDouble = !inDouble
+            } else if (!inSingle && !inDouble) {
+                if (c == '[' || c == '{') {
+                    bracketDepth++
+                } else if (c == ']' || c == '}') {
+                    if (bracketDepth > 0) bracketDepth--
+                }
 
                 if (c == ',' && bracketDepth == 0) {
                     tokens.add(current.toString().trim())
-                    current = StringBuilder()
+                    current.clear()
                     continue
                 }
             }
@@ -319,15 +317,46 @@ object YamlParser {
     private fun unquote(s: String): String {
         val trimmed = s.trim()
         if (trimmed.length >= 2) {
-            if ((trimmed.startsWith("\"") && trimmed.endsWith("\"")) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-                val inner = trimmed.substring(1, trimmed.length - 1)
-                return if (trimmed.startsWith("\"")) {
-                    inner.replace("\\\"", "\"").replace("\\\\", "\\").replace("\\n", "\n").replace("\\t", "\t")
-                } else {
-                    inner.replace("''", "'")
-                }
+            if (trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+                return unescapeDoubleQuoted(trimmed.substring(1, trimmed.length - 1))
+            }
+            if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
+                return trimmed.substring(1, trimmed.length - 1).replace("''", "'")
             }
         }
         return trimmed
+    }
+
+    private fun unescapeDoubleQuoted(inner: String): String {
+        if ('\\' !in inner) return inner
+        val sb = StringBuilder(inner.length)
+        var i = 0
+        while (i < inner.length) {
+            val c = inner[i]
+            if (c == '\\' && i + 1 < inner.length) {
+                when (val next = inner[i + 1]) {
+                    '"', '\\' -> {
+                        sb.append(next)
+                        i += 2
+                    }
+                    'n' -> {
+                        sb.append('\n')
+                        i += 2
+                    }
+                    't' -> {
+                        sb.append('\t')
+                        i += 2
+                    }
+                    else -> {
+                        sb.append(c)
+                        i++
+                    }
+                }
+            } else {
+                sb.append(c)
+                i++
+            }
+        }
+        return sb.toString()
     }
 }

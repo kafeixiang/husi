@@ -59,16 +59,11 @@ object RawUpdater : GroupUpdater() {
             contentText = response.content
             userInfo = response.header("Subscription-Userinfo").orEmpty()
 
-            val profileTitleHeader = response.header("profile-title") ?: response.header("subscription-title")
-            val contentDispositionHeader = response.header("content-disposition")
-            val extractedTitle = SubscriptionTitleExtractor.extractTitle(
-                profileTitleHeader,
-                contentDispositionHeader,
-                contentText,
+            SubscriptionTitleExtractor.applyExtractedTitle(
+                proxyGroup = proxyGroup,
+                headerLookup = response::header,
+                content = contentText,
             )
-            if (!extractedTitle.isNullOrBlank()) {
-                proxyGroup.name = extractedTitle
-            }
         }
 
         val proxies = parseRaw(contentText, allowHusiLinks = false) ?: errNotFound()
@@ -112,22 +107,11 @@ object RawUpdater : GroupUpdater() {
 
         val proxies = mutableListOf<AbstractBean>()
 
-        val trimmed = text.trimStart()
-        if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
-            try {
-                val element = kxs.parseToJsonElement(text)
-                if (element is JsonPrimitive) error("unexpected JSON primitive")
-                parseJSON(element).takeIf { it.isNotEmpty() }?.let { return it }
-            } catch (e: Exception) {
-                Logs.w(e)
-            }
-        }
+        tryParseJsonProxies(text, logFailure = true)?.let { return it }
 
         parseClashConfig(text)?.let { beans ->
-            val hasFileName = fileName.isNotBlank()
-            if (hasFileName) {
-                val cleanName = fileName.removeSuffix(".yaml").removeSuffix(".yml").removeSuffix(".json")
-                if (beans.size == 1) beans[0].name = cleanName
+            if (fileName.isNotBlank() && beans.size == 1) {
+                beans[0].name = fileName.removeSuffix(".yaml").removeSuffix(".yml").removeSuffix(".json")
             }
             return beans
         }
@@ -160,15 +144,7 @@ object RawUpdater : GroupUpdater() {
         if (!text.contains("://")) {
             try {
                 val decoded = text.b64DecodeToString()
-                val decodedTrimmed = decoded.trimStart()
-                if (decodedTrimmed.startsWith("{") || decodedTrimmed.startsWith("[")) {
-                    val _ = runCatching {
-                        val element = kxs.parseToJsonElement(decoded)
-                        if (element !is JsonPrimitive) {
-                            parseJSON(element).takeIf { it.isNotEmpty() }?.let { return it }
-                        }
-                    }
-                }
+                tryParseJsonProxies(decoded, logFailure = false)?.let { return it }
                 parseClashConfig(decoded)?.let { return it }
                 parseProxies(decoded, allowHusiLinks)
                     .takeIf { it.isNotEmpty() }?.let { return it }
@@ -186,6 +162,22 @@ object RawUpdater : GroupUpdater() {
         }
 
         return null
+    }
+
+    private fun tryParseJsonProxies(text: String, logFailure: Boolean): List<AbstractBean>? {
+        val trimmed = text.trimStart()
+        if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null
+        return try {
+            val element = kxs.parseToJsonElement(text)
+            if (element is JsonPrimitive) {
+                if (logFailure) error("unexpected JSON primitive")
+                return null
+            }
+            parseJSON(element).takeIf { it.isNotEmpty() }
+        } catch (e: Exception) {
+            if (logFailure) Logs.w(e)
+            null
+        }
     }
 
     fun parseJSON(element: JsonElement): List<AbstractBean> {

@@ -91,16 +91,10 @@ object SIP008Updater : GroupUpdater() {
             sip008Response = response.requireOkBody()
 
             val headers = response.headers()
-            val profileTitleHeader = headers["profile-title"] ?: headers["subscription-title"]
-            val contentDispositionHeader = headers["content-disposition"]
-            val extractedTitle = SubscriptionTitleExtractor.extractTitle(
-                profileTitleHeader,
-                contentDispositionHeader,
-                null,
+            SubscriptionTitleExtractor.applyExtractedTitle(
+                proxyGroup = proxyGroup,
+                headerLookup = headers::get,
             )
-            if (!extractedTitle.isNullOrBlank()) {
-                proxyGroup.name = extractedTitle
-            }
         }
 
         subscription.bytesUsed = sip008Response.bytesUsed ?: -1

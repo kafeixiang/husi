@@ -132,16 +132,10 @@ object OpenOnlineConfigUpdater : GroupUpdater() {
             error(repository.getString(Res.string.ooc_subscription_token_invalid))
         }
 
-        val profileTitleHeader = headers["profile-title"] ?: headers["subscription-title"]
-        val contentDispositionHeader = headers["content-disposition"]
-        val extractedTitle = SubscriptionTitleExtractor.extractTitle(
-            profileTitleHeader,
-            contentDispositionHeader,
-            null,
+        SubscriptionTitleExtractor.applyExtractedTitle(
+            proxyGroup = proxyGroup,
+            headerLookup = headers::get,
         )
-        if (!extractedTitle.isNullOrBlank()) {
-            proxyGroup.name = extractedTitle
-        }
 
         val protocols = oocResponse.protocols
         for (protocol in protocols) {
