@@ -2,6 +2,9 @@ package fr.husi.fmt.v2ray
 
 import fr.husi.fmt.AbstractBean
 import fr.husi.fmt.ValidateResult
+import fr.husi.fmt.copyFeatureFlag
+import fr.husi.fmt.copyFeatureIfBlank
+import fr.husi.fmt.copyFeatureIfDefault
 import fr.husi.fmt.migrateLegacyTlsFragment
 import fr.husi.io.BinaryInput
 import fr.husi.io.BinaryOutput
@@ -251,24 +254,14 @@ abstract class StandardV2RayBean : AbstractBean() {
 
     override fun applyFeatureSettings(other: AbstractBean) {
         if (other !is StandardV2RayBean) return
-        if (allowInsecure) other.allowInsecure = true
-        if (disableSNI) other.disableSNI = true
-        if (utlsFingerprint.isNotBlank() && other.utlsFingerprint.isBlank()) {
-            other.utlsFingerprint = utlsFingerprint
-        }
-        if (packetEncoding != 0 && other.packetEncoding == 0) {
-            other.packetEncoding = packetEncoding
-        }
-        if (ech) other.ech = true
-        if (echConfig.isNotBlank() && other.echConfig.isBlank()) {
-            other.echConfig = echConfig
-        }
-        if (fragment.isNotBlank() && other.fragment.isBlank()) {
-            other.fragment = fragment
-        }
-        if (fragmentFallbackDelay != "500ms" && other.fragmentFallbackDelay == "500ms") {
-            other.fragmentFallbackDelay = fragmentFallbackDelay
-        }
+        copyFeatureFlag(other, StandardV2RayBean::allowInsecure)
+        copyFeatureFlag(other, StandardV2RayBean::disableSNI)
+        copyFeatureIfBlank(other, StandardV2RayBean::utlsFingerprint)
+        copyFeatureIfDefault(other, StandardV2RayBean::packetEncoding, PACKET_ENCODING_NONE)
+        copyFeatureFlag(other, StandardV2RayBean::ech)
+        copyFeatureIfBlank(other, StandardV2RayBean::echConfig)
+        copyFeatureIfBlank(other, StandardV2RayBean::fragment)
+        copyFeatureIfDefault(other, StandardV2RayBean::fragmentFallbackDelay, "500ms")
     }
 
     protected fun validateTLSSettings(

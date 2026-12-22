@@ -49,6 +49,32 @@ import me.zhanghai.compose.preference.ListPreferenceType
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
+private val MIERU_PROTOCOLS = listOf(MieruBean.PROTOCOL_TCP, MieruBean.PROTOCOL_UDP)
+private val MIERU_MUX_LEVELS = listOf(
+    MieruBean.MUX_OFF,
+    MieruBean.MUX_DEFAULT,
+    MieruBean.MUX_LOW,
+    MieruBean.MUX_MIDDLE,
+    MieruBean.MUX_HIGH,
+)
+private val MIERU_HANDSHAKE_MODES = intListN(3)
+
+private fun mieruMuxSummary(level: Int): StringResource = when (level) {
+    MieruBean.MUX_DEFAULT -> Res.string.outbound_default
+    MieruBean.MUX_LOW -> Res.string.low
+    MieruBean.MUX_MIDDLE -> Res.string.middle
+    MieruBean.MUX_HIGH -> Res.string.high
+    MieruBean.MUX_OFF -> Res.string.off
+    else -> Res.string.not_set
+}
+
+private fun mieruHandshakeSummary(mode: Int): String = when (mode) {
+    MieruBean.HANDSHAKE_DEFAULT -> "DEFAULT"
+    MieruBean.HANDSHAKE_STANDARD -> "STANDARD (1-RTT)"
+    MieruBean.HANDSHAKE_NO_WAIT -> "NO_WAIT (0-RTT)"
+    else -> "UNKNOWN"
+}
+
 @Composable
 fun MieruSettingsScreen(
     profileId: Long,
@@ -135,7 +161,7 @@ private fun LazyListScope.mieruSettings(
         item("protocol", PreferenceType.LIST) {
             ListPreference(
                 value = uiState.protocol,
-                values = listOf(MieruBean.PROTOCOL_TCP, MieruBean.PROTOCOL_UDP),
+                values = MIERU_PROTOCOLS,
                 onValueChange = { viewModel.setProtocol(it) },
                 title = { Text(stringResource(Res.string.protocol)) },
                 icon = {
@@ -180,7 +206,7 @@ private fun LazyListScope.mieruSettings(
                     value = uiState.mtu,
                     onValueChange = { viewModel.setMtu(it) },
                     title = { Text(stringResource(Res.string.mtu)) },
-                    textToValue = { it.toIntOrNull() ?: 1400 },
+                    textToValue = { it.toIntOrNull() ?: MieruBean.DEFAULT_MTU },
                     icon = {
                         MaskedIcon(
                             resource = Res.drawable.public_icon,
@@ -196,18 +222,10 @@ private fun LazyListScope.mieruSettings(
                 )
             }
         }
-        fun muxSummary(level: Int): StringResource = when (level) {
-            0 -> Res.string.outbound_default
-            1 -> Res.string.low
-            2 -> Res.string.middle
-            3 -> Res.string.high
-            4 -> Res.string.off
-            else -> Res.string.not_set
-        }
         item("mux_preference", PreferenceType.LIST) {
             ListPreference(
                 value = uiState.muxNumber,
-                values = listOf(4, 0, 1, 2, 3),
+                values = MIERU_MUX_LEVELS,
                 onValueChange = { viewModel.setMuxNumber(it) },
                 title = { Text(stringResource(Res.string.mux_preference)) },
                 icon = {
@@ -217,21 +235,15 @@ private fun LazyListScope.mieruSettings(
                         shape = IconMaskShapes.route(),
                     )
                 },
-                summary = { Text(stringResource(muxSummary(uiState.muxNumber))) },
+                summary = { Text(stringResource(mieruMuxSummary(uiState.muxNumber))) },
                 type = ListPreferenceType.DROPDOWN_MENU,
-                valueToText = { AnnotatedString(stringResource(muxSummary(it))) },
+                valueToText = { AnnotatedString(stringResource(mieruMuxSummary(it))) },
             )
-        }
-        fun handshakeSummary(mode: Int): String = when (mode) {
-            0 -> "DEFAULT"
-            1 -> "STANDARD (1-RTT)"
-            2 -> "NO_WAIT (0-RTT)"
-            else -> "UNKNOWN"
         }
         item("handshake_mode", PreferenceType.LIST) {
             ListPreference(
                 value = uiState.handshakeMode,
-                values = intListN(3),
+                values = MIERU_HANDSHAKE_MODES,
                 onValueChange = { viewModel.setHandshakeMode(it) },
                 title = { Text(stringResource(Res.string.handshake_mode)) },
                 icon = {
@@ -240,9 +252,9 @@ private fun LazyListScope.mieruSettings(
                         color = IconMaskColors.IconWarmGray,
                     )
                 },
-                summary = { Text(handshakeSummary(uiState.handshakeMode)) },
+                summary = { Text(mieruHandshakeSummary(uiState.handshakeMode)) },
                 type = ListPreferenceType.DROPDOWN_MENU,
-                valueToText = { AnnotatedString(handshakeSummary(it)) },
+                valueToText = { AnnotatedString(mieruHandshakeSummary(it)) },
             )
         }
         item("traffic_pattern", PreferenceType.TEXT_FIELD) {

@@ -1,7 +1,6 @@
 package fr.husi.ui.profile
 
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.AnnotatedString
 import fr.husi.compose.IconMaskColors
@@ -40,7 +39,64 @@ import fr.husi.ui.NavRoutes
 import me.zhanghai.compose.preference.ListPreferenceType
 import org.jetbrains.compose.resources.stringResource
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val SSR_ENCRYPTION_METHODS = listOf(
+    "none",
+    "aes-128-ctr",
+    "aes-192-ctr",
+    "aes-256-ctr",
+    "aes-128-cfb",
+    "aes-192-cfb",
+    "aes-256-cfb",
+    "aes-128-cfb8",
+    "aes-192-cfb8",
+    "aes-256-cfb8",
+    "aes-128-ofb",
+    "aes-192-ofb",
+    "aes-256-ofb",
+    "camellia-128-cfb",
+    "camellia-192-cfb",
+    "camellia-256-cfb",
+    "camellia-128-cfb8",
+    "camellia-192-cfb8",
+    "camellia-256-cfb8",
+    "rc4-md5",
+    "rc4-md5-6",
+    "rc4",
+    "bf-cfb",
+    "cast5-cfb",
+    "des-cfb",
+    "idea-cfb",
+    "rc2-cfb",
+    "seed-cfb",
+    "chacha20-ietf",
+    "xchacha20",
+    "chacha20",
+    "xsalsa20",
+    "salsa20",
+    "table",
+    "rabbit",
+    "hc128",
+    "zuc128",
+)
+
+private val SSR_PROTOCOLS = listOf(
+    "origin",
+    "auth_sha1_v4",
+    "auth_aes128_sha1",
+    "auth_aes128_md5",
+    "auth_chain_a",
+    "auth_chain_b",
+)
+
+private val SSR_OBFSES = listOf(
+    "plain",
+    "http_simple",
+    "http_post",
+    "tls1.2_ticket_auth",
+    "tls1.2_ticket_fastauth",
+    "random_head",
+)
+
 @Composable
 fun SSRSettingsScreen(
     profileId: Long,
@@ -69,62 +125,15 @@ private fun LazyListScope.ssrSettings(
     uiState: SSRUiState,
     viewModel: SSRSettingsViewModel,
 ) {
-    val encryptionMethods = listOf(
-        "none",
-        "aes-128-ctr",
-        "aes-192-ctr",
-        "aes-256-ctr",
-        "aes-128-cfb",
-        "aes-192-cfb",
-        "aes-256-cfb",
-        "aes-128-cfb8",
-        "aes-192-cfb8",
-        "aes-256-cfb8",
-        "aes-128-ofb",
-        "aes-192-ofb",
-        "aes-256-ofb",
-        "camellia-128-cfb",
-        "camellia-192-cfb",
-        "camellia-256-cfb",
-        "camellia-128-cfb8",
-        "camellia-192-cfb8",
-        "camellia-256-cfb8",
-        "rc4-md5",
-        "rc4-md5-6",
-        "rc4",
-        "bf-cfb",
-        "cast5-cfb",
-        "des-cfb",
-        "idea-cfb",
-        "rc2-cfb",
-        "seed-cfb",
-        "chacha20-ietf",
-        "xchacha20",
-        "chacha20",
-        "xsalsa20",
-        "salsa20",
-        "table",
-        "rabbit",
-        "hc128",
-        "zuc128",
-    )
-    val protocols = listOf(
-        "origin",
-        "auth_sha1_v4",
-        "auth_aes128_sha1",
-        "auth_aes128_md5",
-        "auth_chain_a",
-        "auth_chain_b",
-    )
-    val obfses = listOf(
-        "plain",
-        "http_simple",
-        "http_post",
-        "tls1.2_ticket_auth",
-        "tls1.2_ticket_fastauth",
-        "random_head",
-    )
+    ssrBasicSection(uiState, viewModel)
+    ssrProtocolSection(uiState, viewModel)
+    ssrExperimentalSection(uiState, viewModel)
+}
 
+private fun LazyListScope.ssrBasicSection(
+    uiState: SSRUiState,
+    viewModel: SSRSettingsViewModel,
+) {
     preferenceGroup(key = "name") {
         TextFieldPreference(
             value = uiState.name,
@@ -176,7 +185,7 @@ private fun LazyListScope.ssrSettings(
         )
         ListPreference(
             value = uiState.method,
-            values = encryptionMethods,
+            values = SSR_ENCRYPTION_METHODS,
             onValueChange = { viewModel.setMethod(it) },
             title = { Text(stringResource(Res.string.enc_method)) },
             icon = {
@@ -194,14 +203,19 @@ private fun LazyListScope.ssrSettings(
             onValueChange = { viewModel.setPassword(it) },
         )
     }
+}
 
+private fun LazyListScope.ssrProtocolSection(
+    uiState: SSRUiState,
+    viewModel: SSRSettingsViewModel,
+) {
     item("category_ssr") {
         PreferenceCategory(text = { Text(stringResource(Res.string.action_ssr)) })
     }
     preferenceGroup(key = "ssr") {
         ListPreference(
             value = uiState.protocol,
-            values = protocols,
+            values = SSR_PROTOCOLS,
             onValueChange = { viewModel.setProtocol(it) },
             title = { Text(stringResource(Res.string.protocol)) },
             icon = {
@@ -230,7 +244,7 @@ private fun LazyListScope.ssrSettings(
         )
         ListPreference(
             value = uiState.obfs,
-            values = obfses,
+            values = SSR_OBFSES,
             onValueChange = { viewModel.setObfs(it) },
             title = { Text(stringResource(Res.string.obfs)) },
             icon = {
@@ -258,7 +272,12 @@ private fun LazyListScope.ssrSettings(
             valueToText = { it },
         )
     }
+}
 
+private fun LazyListScope.ssrExperimentalSection(
+    uiState: SSRUiState,
+    viewModel: SSRSettingsViewModel,
+) {
     item("category_experimental") {
         PreferenceCategory(
             text = { Text(stringResource(Res.string.experimental_settings)) },

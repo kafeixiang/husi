@@ -1,14 +1,17 @@
 package fr.husi.fmt.mieru
 
-import kotlinx.serialization.Serializable as KxsSerializable
 import fr.husi.fmt.AbstractBean
 import fr.husi.fmt.BeanConverters
 import fr.husi.fmt.ValidateResult
+import fr.husi.fmt.copyFeatureIfBlank
+import fr.husi.fmt.copyFeatureIfDefault
 import fr.husi.io.BinaryInput
 import fr.husi.io.BinaryOutput
+import fr.husi.ktx.joinAddress
 import fr.husi.platform.PlatformInfo
 import fr.husi.resources.Res
 import fr.husi.resources.warn_mieru_udp
+import kotlinx.serialization.Serializable as KxsSerializable
 
 @KxsSerializable
 class MieruBean : AbstractBean() {
@@ -19,15 +22,22 @@ class MieruBean : AbstractBean() {
         const val PROTOCOL_TCP = "TCP"
         const val PROTOCOL_UDP = "UDP"
 
+        const val DEFAULT_MTU = 1400
+
+        const val MUX_DEFAULT = 0
+        const val MUX_LOW = 1
+        const val MUX_MIDDLE = 2
+        const val MUX_HIGH = 3
+        const val MUX_OFF = 4
+
+        const val HANDSHAKE_DEFAULT = 0
+        const val HANDSHAKE_STANDARD = 1
+        const val HANDSHAKE_NO_WAIT = 2
+
         @JvmField
         val CREATOR = object : CREATOR<MieruBean>() {
-            override fun newInstance(): MieruBean {
-                return MieruBean()
-            }
-
-            override fun newArray(size: Int): Array<MieruBean?> {
-                return arrayOfNulls(size)
-            }
+            override fun newInstance(): MieruBean = MieruBean()
+            override fun newArray(size: Int): Array<MieruBean?> = arrayOfNulls(size)
         }
     }
 
@@ -35,17 +45,16 @@ class MieruBean : AbstractBean() {
     var username: String = ""
     var password: String = ""
     var serverPorts: String = ""
-    var mtu: Int = 1400
+    var mtu: Int = DEFAULT_MTU
     var trafficPattern: String = ""
-    var handshakeMode: Int = 1 // 0: DEFAULT, 1: STANDARD, 2: NO_WAIT
+    var handshakeMode: Int = HANDSHAKE_STANDARD
 
     override val canSelfProtect get() = PlatformInfo.isAndroid
 
     override fun initializeDefaultValues() {
         super.initializeDefaultValues()
         if (protocol.isEmpty()) protocol = PROTOCOL_TCP
-        // Mieru multiplexing level is 0-4 (0=DEFAULT, 1=LOW, 2=MIDDLE, 3=HIGH, 4=OFF)
-        if (serverMuxNumber !in 0..4) serverMuxNumber = 0
+        if (serverMuxNumber !in MUX_DEFAULT..MUX_OFF) serverMuxNumber = MUX_DEFAULT
     }
 
     override fun isInsecure(): ValidateResult {
@@ -78,14 +87,10 @@ class MieruBean : AbstractBean() {
         protocol = input.readString().uppercase()
         username = input.readString()
         password = input.readString()
-        if (version == 1) {
-            if (protocol == PROTOCOL_UDP) {
-                mtu = input.readInt()
-            }
-        } else if (version >= 2) {
-            if (protocol == PROTOCOL_UDP) {
-                mtu = input.readInt()
-            }
+        if (version >= 1 && protocol == PROTOCOL_UDP) {
+            mtu = input.readInt()
+        }
+        if (version >= 2) {
             trafficPattern = input.readString()
         }
         if (version >= 3) {
@@ -103,15 +108,15 @@ class MieruBean : AbstractBean() {
 
     override fun applyFeatureSettings(other: AbstractBean) {
         if (other !is MieruBean) return
-        if (mtu != 1400 && other.mtu == 1400) other.mtu = mtu
-        if (trafficPattern.isNotBlank() && other.trafficPattern.isBlank()) other.trafficPattern = trafficPattern
-        if (handshakeMode != 1 && other.handshakeMode == 1) other.handshakeMode = handshakeMode
-        if (serverMuxNumber != 0 && other.serverMuxNumber == 0) other.serverMuxNumber = serverMuxNumber
+        copyFeatureIfDefault(other, MieruBean::mtu, DEFAULT_MTU)
+        copyFeatureIfBlank(other, MieruBean::trafficPattern)
+        copyFeatureIfDefault(other, MieruBean::handshakeMode, HANDSHAKE_STANDARD)
+        copyFeatureIfDefault(other, MieruBean::serverMuxNumber, MUX_DEFAULT)
     }
 
     override fun displayAddress(): String {
         return if (serverPorts.isNotBlank()) {
-            fr.husi.ktx.joinAddress(serverAddress, serverPorts)
+            joinAddress(serverAddress, serverPorts)
         } else {
             super.displayAddress()
         }

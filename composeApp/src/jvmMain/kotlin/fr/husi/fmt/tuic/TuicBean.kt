@@ -3,6 +3,9 @@ package fr.husi.fmt.tuic
 import kotlinx.serialization.Serializable as KxsSerializable
 import fr.husi.fmt.AbstractBean
 import fr.husi.fmt.BeanConverters
+import fr.husi.fmt.copyFeatureFlag
+import fr.husi.fmt.copyFeatureIfBlank
+import fr.husi.fmt.copyFeatureIfDefault
 import fr.husi.fmt.ValidateResult
 import fr.husi.fmt.migrateDeletedCongestionControl
 import fr.husi.io.BinaryInput
@@ -168,31 +171,22 @@ class TuicBean : AbstractBean() {
 
     override fun applyFeatureSettings(other: AbstractBean) {
         if (other !is TuicBean) return
-        if (allowInsecure) other.allowInsecure = true
-        if (disableSNI) other.disableSNI = true
-        if (zeroRTT) other.zeroRTT = true
-        if (mtu != 1400 && other.mtu == 1400) other.mtu = mtu
-        if (udpRelayMode != "native" && other.udpRelayMode == "native") other.udpRelayMode = udpRelayMode
-        if (congestionController != "cubic" && other.congestionController == "cubic") {
-            other.congestionController = congestionController
-        }
-        if (ech) other.ech = true
-        if (echConfig.isNotBlank() && other.echConfig.isBlank()) other.echConfig = echConfig
-        if (idleTimeout.isNotBlank() && other.idleTimeout.isBlank()) other.idleTimeout = idleTimeout
-        if (keepAlivePeriod.isNotBlank() && other.keepAlivePeriod.isBlank()) other.keepAlivePeriod = keepAlivePeriod
-        if (streamReceiveWindow != 0 && other.streamReceiveWindow == 0) {
-            other.streamReceiveWindow = streamReceiveWindow
-        }
-        if (connectionReceiveWindow != 0 && other.connectionReceiveWindow == 0) {
-            other.connectionReceiveWindow = connectionReceiveWindow
-        }
-        if (maxConcurrentStreams != 0 && other.maxConcurrentStreams == 0) {
-            other.maxConcurrentStreams = maxConcurrentStreams
-        }
-        if (initialPacketSize != 0 && other.initialPacketSize == 0) {
-            other.initialPacketSize = initialPacketSize
-        }
-        if (disablePathMtuDiscovery) other.disablePathMtuDiscovery = true
+        copyFeatureFlag(other, TuicBean::allowInsecure)
+        copyFeatureFlag(other, TuicBean::disableSNI)
+        copyFeatureFlag(other, TuicBean::zeroRTT)
+        copyFeatureIfDefault(other, TuicBean::mtu, 1400)
+        copyFeatureIfDefault(other, TuicBean::udpRelayMode, "native")
+        // Keep historical "cubic" baseline matching the field initializer for backwards-compatible merge behavior.
+        copyFeatureIfDefault(other, TuicBean::congestionController, "cubic")
+        copyFeatureFlag(other, TuicBean::ech)
+        copyFeatureIfBlank(other, TuicBean::echConfig)
+        copyFeatureIfBlank(other, TuicBean::idleTimeout)
+        copyFeatureIfBlank(other, TuicBean::keepAlivePeriod)
+        copyFeatureIfDefault(other, TuicBean::streamReceiveWindow, 0)
+        copyFeatureIfDefault(other, TuicBean::connectionReceiveWindow, 0)
+        copyFeatureIfDefault(other, TuicBean::maxConcurrentStreams, 0)
+        copyFeatureIfDefault(other, TuicBean::initialPacketSize, 0)
+        copyFeatureFlag(other, TuicBean::disablePathMtuDiscovery)
     }
 
     override val defaultPort get() = 443

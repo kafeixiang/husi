@@ -1,5 +1,6 @@
 package fr.husi.ui.profile
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import fr.husi.fmt.mieru.MieruBean
 import fr.husi.ktx.applyDefaultValues
@@ -8,20 +9,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+@Immutable
 internal data class MieruUiState(
     override val customConfig: String = "",
     override val customOutbound: String = "",
     val name: String = "",
     val address: String = "127.0.0.1",
-    val port: Int = 443,
     val ports: String = "",
     val protocol: String = MieruBean.PROTOCOL_TCP,
     val username: String = "",
     val password: String = "",
-    val mtu: Int = 1400,
-    val muxNumber: Int = 0,
+    val mtu: Int = MieruBean.DEFAULT_MTU,
+    val muxNumber: Int = MieruBean.MUX_DEFAULT,
     val trafficPattern: String = "",
-    val handshakeMode: Int = 1,
+    val handshakeMode: Int = MieruBean.HANDSHAKE_STANDARD,
 ) : ProfileEditorUiState
 
 @Stable
@@ -38,14 +39,14 @@ internal class MieruSettingsViewModel : ProfileEditorViewModel<MieruBean>() {
                 customOutbound = customOutboundJson,
                 name = name,
                 address = serverAddress,
-                port = serverPort,
                 ports = serverPorts.ifBlank { serverPort.toString() },
                 protocol = protocol,
                 username = username,
                 password = password,
                 mtu = mtu,
                 // A new profile inherits a base class default that is not a mieru level.
-                muxNumber = serverMuxNumber.takeIf { it in 0..4 } ?: 0,
+                muxNumber = serverMuxNumber.takeIf { it in MieruBean.MUX_DEFAULT..MieruBean.MUX_OFF }
+                    ?: MieruBean.MUX_DEFAULT,
                 trafficPattern = trafficPattern,
                 handshakeMode = handshakeMode,
             )
@@ -63,7 +64,7 @@ internal class MieruSettingsViewModel : ProfileEditorViewModel<MieruBean>() {
             serverPort = singlePort
             serverPorts = ""
         } else {
-            serverPort = 443
+            serverPort = defaultPort
             serverPorts = state.ports
         }
         protocol = state.protocol
@@ -75,55 +76,17 @@ internal class MieruSettingsViewModel : ProfileEditorViewModel<MieruBean>() {
         handshakeMode = state.handshakeMode
     }
 
-    override fun setCustomConfig(config: String) {
-        _uiState.update { it.copy(customConfig = config) }
-    }
+    override fun setCustomConfig(config: String) = _uiState.update { it.copy(customConfig = config) }
+    override fun setCustomOutbound(outbound: String) = _uiState.update { it.copy(customOutbound = outbound) }
 
-    override fun setCustomOutbound(outbound: String) {
-        _uiState.update { it.copy(customOutbound = outbound) }
-    }
-
-    fun setName(name: String) {
-        _uiState.update { it.copy(name = name) }
-    }
-
-    fun setAddress(address: String) {
-        _uiState.update { it.copy(address = address) }
-    }
-
-    fun setPort(port: Int) {
-        _uiState.update { it.copy(port = port) }
-    }
-
-    fun setPorts(ports: String) {
-        _uiState.update { it.copy(ports = ports) }
-    }
-
-    fun setProtocol(protocol: String) {
-        _uiState.update { it.copy(protocol = protocol) }
-    }
-
-    fun setUsername(username: String) {
-        _uiState.update { it.copy(username = username) }
-    }
-
-    fun setPassword(password: String) {
-        _uiState.update { it.copy(password = password) }
-    }
-
-    fun setMtu(mtu: Int) {
-        _uiState.update { it.copy(mtu = mtu) }
-    }
-
-    fun setMuxNumber(muxNumber: Int) {
-        _uiState.update { it.copy(muxNumber = muxNumber) }
-    }
-
-    fun setTrafficPattern(trafficPattern: String) {
-        _uiState.update { it.copy(trafficPattern = trafficPattern) }
-    }
-
-    fun setHandshakeMode(mode: Int) {
-        _uiState.update { it.copy(handshakeMode = mode) }
-    }
+    fun setName(name: String) = _uiState.update { it.copy(name = name) }
+    fun setAddress(address: String) = _uiState.update { it.copy(address = address) }
+    fun setPorts(ports: String) = _uiState.update { it.copy(ports = ports) }
+    fun setProtocol(protocol: String) = _uiState.update { it.copy(protocol = protocol) }
+    fun setUsername(username: String) = _uiState.update { it.copy(username = username) }
+    fun setPassword(password: String) = _uiState.update { it.copy(password = password) }
+    fun setMtu(mtu: Int) = _uiState.update { it.copy(mtu = mtu) }
+    fun setMuxNumber(muxNumber: Int) = _uiState.update { it.copy(muxNumber = muxNumber) }
+    fun setTrafficPattern(trafficPattern: String) = _uiState.update { it.copy(trafficPattern = trafficPattern) }
+    fun setHandshakeMode(mode: Int) = _uiState.update { it.copy(handshakeMode = mode) }
 }

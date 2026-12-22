@@ -1,6 +1,5 @@
 package fr.husi.fmt.ssr
 
-import kotlinx.serialization.Serializable as KxsSerializable
 import fr.husi.fmt.AbstractBean
 import fr.husi.fmt.BeanConverters
 import fr.husi.fmt.ValidateResult
@@ -8,20 +7,18 @@ import fr.husi.io.BinaryInput
 import fr.husi.io.BinaryOutput
 import fr.husi.resources.Res
 import fr.husi.resources.warn_insecure
+import kotlinx.serialization.Serializable as KxsSerializable
 
 @KxsSerializable
 class SSRBean : AbstractBean() {
 
     companion object {
+        private val INSECURE_METHODS = setOf("none", "plain", "dummy", "table")
+
         @JvmField
         val CREATOR = object : CREATOR<SSRBean>() {
-            override fun newInstance(): SSRBean {
-                return SSRBean()
-            }
-
-            override fun newArray(size: Int): Array<SSRBean?> {
-                return arrayOfNulls(size)
-            }
+            override fun newInstance(): SSRBean = SSRBean()
+            override fun newArray(size: Int): Array<SSRBean?> = arrayOfNulls(size)
         }
     }
 
@@ -46,7 +43,7 @@ class SSRBean : AbstractBean() {
         val result = super.isInsecure()
         if (shouldReturnFromInsecureCheck(result)) return result
         val normalized = method.lowercase().removeSuffix("_compatible")
-        if (normalized in setOf("none", "plain", "dummy", "table")) {
+        if (normalized in INSECURE_METHODS) {
             return ValidateResult.Insecure(Res.string.warn_insecure)
         }
         return ValidateResult.Secure.Continue
@@ -84,7 +81,7 @@ class SSRBean : AbstractBean() {
     }
 
     override fun clone(): SSRBean {
-        return BeanConverters.ssrDeserialize(BeanConverters.serialize(this))!!
+        return BeanConverters.deserialize(SSRBean(), BeanConverters.serialize(this))
     }
 
     override val defaultPort get() = 8388

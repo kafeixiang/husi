@@ -15,13 +15,70 @@ import fr.husi.ktx.parseBoolean
 import fr.husi.ktx.queryParameterNotBlank
 import io.github.xchacha20_poly1305.kpuri.Url
 import io.github.xchacha20_poly1305.kpuri.buildUrl
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 private val URL_USERINFO_REGEX = Regex("([a-zA-Z][a-zA-Z0-9+.\\-]*://)[^/@\\s]*@")
 
+internal val TROJAN_GO_SS_METHODS = listOf(
+    "aes-128-gcm",
+    "aes-192-gcm",
+    "aes-256-gcm",
+    "chacha20-ietf-poly1305",
+)
+private val TROJAN_GO_SS_METHOD_SET = TROJAN_GO_SS_METHODS.toSet()
+
 fun maskUrlUserinfo(url: String): String {
     return URL_USERINFO_REGEX.replace(url, "$1[REDACTED]@")
+}
+
+internal fun formatTrojanGoShadowsocksEncryption(method: String, password: String): String =
+    "ss;$method:$password"
+
+internal fun TrojanGoBean.resolveShadowsocksEncryption(): Pair<String, String>? {
+    if (encryption.startsWith("ss;")) {
+        val rest = encryption.removePrefix("ss;")
+        val colonIdx = rest.indexOf(':')
+        val method = if (colonIdx >= 0) rest.substring(0, colonIdx) else rest
+        val pass = if (colonIdx >= 0) rest.substring(colonIdx + 1) else ""
+        return method to pass
+    }
+    if (ssMethod.isNotBlank() && ssPassword.isNotBlank()) {
+        return ssMethod to ssPassword
+    }
+    return null
+}
+
+private fun Url.requireSingleQueryParam(
+    name: String,
+    multipleMessage: String,
+    emptyMessage: String,
+): String? {
+    val values = queryParameterValues(name)
+    if (values.isEmpty()) return null
+    require(values.size == 1) { multipleMessage }
+    val value = values[0]
+    require(value.isNotEmpty()) { emptyMessage }
+    return value
+}
+
+private fun parseTrojanGoEncryption(enc: String): Pair<String, String>? {
+    val parts = enc.split(';', limit = 2)
+    val provider = parts[0]
+    require(provider == "ss" || provider == "none") {
+        "unsupported encryption provider name: $provider"
+    }
+    if (provider != "ss") return null
+
+    require(parts.size >= 2) { "missing ss password" }
+    val ssParams = parts[1].split(':', limit = 2)
+    require(ssParams.size >= 2) { "missing ss password" }
+    val method = ssParams[0]
+    val pass = ssParams[1]
+    require(method in TROJAN_GO_SS_METHOD_SET) { "unsupported ss method: $method" }
+    require(pass.isNotEmpty()) { "ss password cannot be empty" }
+    return method to pass
 }
 
 fun parseTrojanGo(link: String): TrojanGoBean = TrojanGoBean().apply {
@@ -48,7 +105,7 @@ fun parseTrojanGo(link: String): TrojanGoBean = TrojanGoBean().apply {
 
     val portStr = url.port
     serverPort = if (portStr.isNullOrEmpty()) {
-        443
+        defaultPort
     } else {
         val p = portStr.toIntOrNull()
         require(p != null && p in 1..65535) { "invalid port $portStr" }
@@ -57,49 +114,19 @@ fun parseTrojanGo(link: String): TrojanGoBean = TrojanGoBean().apply {
 
     name = url.fragment.orEmpty()
 
-    val snis = url.queryParameterValues("sni")
-    if (snis.isNotEmpty()) {
-        require(snis.size == 1) { "multiple SNIs" }
-        require(snis[0].isNotEmpty()) { "empty SNI" }
-        sni = snis[0]
-    } else {
-        val peers = url.queryParameterValues("peer")
-        if (peers.isNotEmpty()) {
-            require(peers.size == 1) { "multiple SNIs" }
-            require(peers[0].isNotEmpty()) { "empty SNI" }
-            sni = peers[0]
-        } else {
-            sni = serverAddress
-        }
-    }
+    sni = url.requireSingleQueryParam("sni", "multiple SNIs", "empty SNI")
+        ?: url.requireSingleQueryParam("peer", "multiple SNIs", "empty SNI")
+        ?: serverAddress
 
-    val types = url.queryParameterValues("type")
-    if (types.isNotEmpty()) {
-        require(types.size == 1) { "multiple transport types" }
-        val t = types[0]
-        require(t.isNotEmpty()) { "empty transport type" }
-        require(t == "original" || t == "ws") { "unknown transport type: $t" }
-        type = t
-    } else {
-        type = "original"
-    }
+    type = url.requireSingleQueryParam("type", "multiple transport types", "empty transport type")
+        ?.also { require(it == "original" || it == "ws") { "unknown transport type: $it" } }
+        ?: "original"
 
-    val hosts = url.queryParameterValues("host")
-    if (hosts.isNotEmpty()) {
-        require(hosts.size == 1) { "multiple hosts" }
-        val h = hosts[0]
-        require(h.isNotEmpty()) { "empty host" }
-        host = h
-    } else {
-        host = serverAddress
-    }
+    host = url.requireSingleQueryParam("host", "multiple hosts", "empty host") ?: serverAddress
 
     if (type == "ws") {
-        val paths = url.queryParameterValues("path")
-        require(paths.isNotEmpty()) { "path is required in websocket" }
-        require(paths.size == 1) { "multiple paths" }
-        val p = paths[0]
-        require(p.isNotEmpty()) { "empty path" }
+        val p = url.requireSingleQueryParam("path", "multiple paths", "empty path")
+            ?: throw IllegalArgumentException("path is required in websocket")
         require(p.startsWith("/")) { "path must start with /" }
         path = p
     } else {
@@ -109,58 +136,30 @@ fun parseTrojanGo(link: String): TrojanGoBean = TrojanGoBean().apply {
         }
     }
 
-    val encs = url.queryParameterValues("encryption")
-    if (encs.isNotEmpty()) {
-        require(encs.size == 1) { "multiple encryption fields" }
-        val enc = encs[0]
-        require(enc.isNotEmpty()) { "empty encryption" }
-        val parts = enc.split(';', limit = 2)
-        val provider = parts[0]
-        require(provider == "ss" || provider == "none") { "unsupported encryption provider name: $provider" }
+    val enc = url.requireSingleQueryParam("encryption", "multiple encryption fields", "empty encryption")
+    if (enc != null) {
+        val ssPair = parseTrojanGoEncryption(enc)
         encryption = enc
-        if (provider == "ss") {
-            require(parts.size >= 2) { "missing ss password" }
-            val ssParams = parts[1].split(':', limit = 2)
-            require(ssParams.size >= 2) { "missing ss password" }
-            val method = ssParams[0]
-            val pass = ssParams[1]
-            require(method in setOf("aes-128-gcm", "aes-192-gcm", "aes-256-gcm", "chacha20-ietf-poly1305")) {
-                "unsupported ss method: $method"
-            }
-            require(pass.isNotEmpty()) { "ss password cannot be empty" }
-            ssMethod = method
-            ssPassword = pass
+        if (ssPair != null) {
+            ssMethod = ssPair.first
+            ssPassword = ssPair.second
         }
     } else {
         encryption = "none"
     }
 
-    val plugins = url.queryParameterValues("plugin")
-    if (plugins.isNotEmpty()) {
-        require(plugins.size == 1) { "multiple plugins" }
-        val pl = plugins[0]
-        require(pl.isNotEmpty()) { "empty plugin" }
-        plugin = pl
+    url.requireSingleQueryParam("plugin", "multiple plugins", "empty plugin")?.let { plugin = it }
+
+    val fpValues = url.queryParameterValues("fp").ifEmpty { url.queryParameterValues("fingerprint") }
+    if (fpValues.isNotEmpty()) {
+        require(fpValues.size == 1) { "multiple fingerprints" }
+        require(fpValues[0].isNotEmpty()) { "empty fingerprint" }
+        fingerprint = fpValues[0]
     }
 
-    val fps = url.queryParameterValues("fp").ifEmpty { url.queryParameterValues("fingerprint") }
-    if (fps.isNotEmpty()) {
-        require(fps.size == 1) { "multiple fingerprints" }
-        val fp = fps[0]
-        require(fp.isNotEmpty()) { "empty fingerprint" }
-        fingerprint = fp
-    }
-
-    val alpns = url.queryParameterValues("alpn")
-    if (alpns.isNotEmpty()) {
-        require(alpns.size == 1) { "multiple alpn parameters" }
-        val a = alpns[0]
-        require(a.isNotEmpty()) { "empty alpn" }
-        alpn = a
-    }
+    url.requireSingleQueryParam("alpn", "multiple alpn parameters", "empty alpn")?.let { alpn = it }
 
     tcpFastOpen = url.parseBoolean("tfo") || url.parseBoolean("fastopen") || url.parseBoolean("tcpFastOpen")
-
     mux = url.parseBoolean("mux")
     url.queryParameterNotBlank("concurrency")?.toIntOrNull()?.let {
         if (it > 0) muxConcurrency = it
@@ -187,9 +186,8 @@ fun TrojanGoBean.toUri(): String = buildUrl("trojan-go") {
         }
     }
 
-    val hasSS = encryption.startsWith("ss;") || (ssMethod.isNotBlank() && ssPassword.isNotBlank())
-    if (hasSS) {
-        val encValue = if (encryption.startsWith("ss;")) encryption else "ss;$ssMethod:$ssPassword"
+    resolveShadowsocksEncryption()?.let { [method, pass] ->
+        val encValue = if (encryption.startsWith("ss;")) encryption else formatTrojanGoShadowsocksEncryption(method, pass)
         addQueryParameter("encryption", encValue)
     }
 
@@ -215,6 +213,33 @@ fun TrojanGoBean.toUri(): String = buildUrl("trojan-go") {
     name.blankAsNull()?.let { fragment = it }
 }.toString()
 
+private fun buildTrojanGoTlsOptions(bean: TrojanGoBean): SingBoxOptions.OutboundTLSOptions =
+    SingBoxOptions.OutboundTLSOptions().apply {
+        enabled = true
+        server_name = bean.sni.ifBlank { bean.serverAddress }
+        insecure = bean.allowInsecure
+        if (bean.fingerprint.isNotBlank()) {
+            utls = SingBoxOptions.OutboundUTLSOptions().apply {
+                enabled = true
+                fingerprint = bean.fingerprint
+            }
+        }
+        if (bean.alpn.isNotBlank()) {
+            alpn = bean.alpn.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+        }
+    }
+
+private fun buildTrojanGoWsTransport(bean: TrojanGoBean): JsonObject {
+    val wsHost = bean.host.ifBlank { bean.sni.ifBlank { bean.serverAddress } }
+    return buildJsonObject {
+        put("type", "ws")
+        put("path", if (bean.path.startsWith("/")) bean.path else "/${bean.path}")
+        if (wsHost.isNotBlank()) {
+            put("headers", buildJsonObject { put("Host", wsHost) })
+        }
+    }
+}
+
 fun buildSingBoxOutboundTrojanGoBean(bean: TrojanGoBean): SingBoxOptions.Outbound_TrojanGoOptions {
     return SingBoxOptions.Outbound_TrojanGoOptions().apply {
         type = SingBoxConstants.TYPE_TROJAN_GO
@@ -222,61 +247,21 @@ fun buildSingBoxOutboundTrojanGoBean(bean: TrojanGoBean): SingBoxOptions.Outboun
         server_port = bean.serverPort
         password = bean.password
         network = bean.network().split(",").toMutableList()
-
-        tls = SingBoxOptions.OutboundTLSOptions().apply {
-            enabled = true
-            server_name = bean.sni.ifBlank { bean.serverAddress }
-            insecure = bean.allowInsecure
-            if (bean.fingerprint.isNotBlank()) {
-                utls = SingBoxOptions.OutboundUTLSOptions().apply {
-                    enabled = true
-                    fingerprint = bean.fingerprint
-                }
-            }
-            if (bean.alpn.isNotBlank()) {
-                alpn = bean.alpn.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
-            }
-        }
+        tls = buildTrojanGoTlsOptions(bean)
 
         if (bean.tcpFastOpen) {
             tcp_fast_open = true
         }
-
         if (bean.type == "ws") {
-            val wsHost = bean.host.ifBlank { bean.sni.ifBlank { bean.serverAddress } }
-            val wsHeaders = buildJsonObject {
-                if (wsHost.isNotBlank()) {
-                    put("Host", wsHost)
-                }
-            }
-            transport = buildJsonObject {
-                put("type", "ws")
-                put("path", if (bean.path.startsWith("/")) bean.path else "/${bean.path}")
-                if (wsHost.isNotBlank()) {
-                    put("headers", wsHeaders)
-                }
-            }
+            transport = buildTrojanGoWsTransport(bean)
         }
-
-        val hasSS = bean.encryption.startsWith("ss;") || (bean.ssMethod.isNotBlank() && bean.ssPassword.isNotBlank())
-        if (hasSS) {
-            val method = if (bean.encryption.startsWith("ss;")) {
-                bean.encryption.substringAfter(";").substringBefore(":")
-            } else {
-                bean.ssMethod
-            }
-            val pass = if (bean.encryption.startsWith("ss;")) {
-                bean.encryption.substringAfter(":")
-            } else {
-                bean.ssPassword
-            }
+        bean.resolveShadowsocksEncryption()?.let { [method, pass] ->
             shadowsocks = SingBoxOptions.TrojanGoShadowsocksOptions().apply {
                 enabled = true
                 this.method = method
                 this.password = pass
             }
         }
-
         if (bean.mux) {
             mux = SingBoxOptions.TrojanGoMuxOptions().apply {
                 enabled = true
@@ -284,70 +269,53 @@ fun buildSingBoxOutboundTrojanGoBean(bean: TrojanGoBean): SingBoxOptions.Outboun
                 idle_timeout = 60
             }
         }
-
         if (bean.plugin.isNotBlank()) {
             plugin = bean.plugin
         }
     }
 }
 
+@Suppress("UNCHECKED_CAST")
 fun parseTrojanGoOutbound(json: JSONMap): TrojanGoBean = TrojanGoBean().apply {
     parseBoxOutbound(json) { key, value ->
         when (key) {
             "password" -> password = value.toString()
-            "network" -> {
-                val netList = listable<String>(value)
-                if (netList != null) {
-                    udp = netList.contains("udp")
+            "network" -> listable<String>(value)?.let { udp = it.contains("udp") }
+            "tls" -> (value as? JSONMap)?.let { tlsMap ->
+                val tlsOpts = parseBoxTLS(tlsMap)
+                sni = tlsOpts.server_name.orEmpty()
+                allowInsecure = tlsOpts.insecure ?: false
+                tlsOpts.utls?.let {
+                    if (it.enabled == true || !it.fingerprint.isNullOrBlank()) {
+                        fingerprint = it.fingerprint.orEmpty()
+                    }
+                }
+                tlsOpts.alpn?.let { alpn = it.joinToString(",") }
+            }
+            "tcp_fast_open" -> (value as? Boolean)?.let { tcpFastOpen = it }
+            "transport" -> (value as? JSONMap)?.let { transportMap ->
+                if (transportMap.getStr("type") == "ws") {
+                    type = "ws"
+                    path = transportMap.getStr("path").orEmpty()
+                    transportMap.getObject("headers")?.let { headersMap ->
+                        host = headersMap.getStr("Host").orEmpty()
+                    }
                 }
             }
-        }
-    }
-
-    json.getObject("tls")?.let { tlsMap ->
-        val tlsOpts = parseBoxTLS(tlsMap)
-        sni = tlsOpts.server_name.orEmpty()
-        allowInsecure = tlsOpts.insecure ?: false
-        tlsOpts.utls?.let {
-            if (it.enabled == true || !it.fingerprint.isNullOrBlank()) {
-                fingerprint = it.fingerprint.orEmpty()
+            "shadowsocks" -> (value as? JSONMap)?.let { ssMap ->
+                if (ssMap.getBool("enabled") == true) {
+                    ssMethod = ssMap.getStr("method").orEmpty()
+                    ssPassword = ssMap.getStr("password").orEmpty()
+                    encryption = formatTrojanGoShadowsocksEncryption(ssMethod, ssPassword)
+                }
             }
-        }
-        tlsOpts.alpn?.let {
-            alpn = it.joinToString(",")
-        }
-    }
-
-    json.getBool("tcp_fast_open")?.let {
-        tcpFastOpen = it
-    }
-
-    json.getObject("transport")?.let { transportMap ->
-        if (transportMap.getStr("type") == "ws") {
-            type = "ws"
-            path = transportMap.getStr("path").orEmpty()
-            transportMap.getObject("headers")?.let { headersMap ->
-                host = headersMap.getStr("Host").orEmpty()
+            "mux" -> (value as? JSONMap)?.let { muxMap ->
+                if (muxMap.getBool("enabled") == true) {
+                    mux = true
+                    muxConcurrency = muxMap.getIntOrNull("concurrency") ?: 8
+                }
             }
+            "plugin" -> (value as? String)?.let { plugin = it }
         }
-    }
-
-    json.getObject("shadowsocks")?.let { ssMap ->
-        if (ssMap.getBool("enabled") == true) {
-            ssMethod = ssMap.getStr("method").orEmpty()
-            ssPassword = ssMap.getStr("password").orEmpty()
-            encryption = "ss;$ssMethod:$ssPassword"
-        }
-    }
-
-    json.getObject("mux")?.let { muxMap ->
-        if (muxMap.getBool("enabled") == true) {
-            mux = true
-            muxConcurrency = muxMap.getIntOrNull("concurrency") ?: 8
-        }
-    }
-
-    json.getStr("plugin")?.let {
-        plugin = it
     }
 }

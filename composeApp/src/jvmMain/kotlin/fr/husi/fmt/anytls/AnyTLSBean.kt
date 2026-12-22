@@ -3,6 +3,9 @@ package fr.husi.fmt.anytls
 import kotlinx.serialization.Serializable as KxsSerializable
 import fr.husi.fmt.AbstractBean
 import fr.husi.fmt.BeanConverters
+import fr.husi.fmt.copyFeatureFlag
+import fr.husi.fmt.copyFeatureIfBlank
+import fr.husi.fmt.copyFeatureIfDefault
 import fr.husi.fmt.ValidateResult
 import fr.husi.fmt.migrateLegacyTlsFragment
 import fr.husi.io.BinaryInput
@@ -184,30 +187,18 @@ class AnyTLSBean : AbstractBean() {
 
     override fun applyFeatureSettings(other: AbstractBean) {
         if (other !is AnyTLSBean) return
-        if (allowInsecure) other.allowInsecure = true
-        if (disableSNI) other.disableSNI = true
-        if (utlsFingerprint.isNotBlank() && other.utlsFingerprint.isBlank()) {
-            other.utlsFingerprint = utlsFingerprint
-        }
-        if (ech) other.ech = true
-        if (echConfig.isNotBlank() && other.echConfig.isBlank()) other.echConfig = echConfig
-        if (tlsFragment.isNotBlank() && other.tlsFragment.isBlank()) {
-            other.tlsFragment = tlsFragment
-        }
-        if (tlsFragmentFallbackDelay != "500ms" && other.tlsFragmentFallbackDelay == "500ms") {
-            other.tlsFragmentFallbackDelay = tlsFragmentFallbackDelay
-        }
-        if (idleSessionCheckInterval != "30s" && other.idleSessionCheckInterval == "30s") {
-            other.idleSessionCheckInterval = idleSessionCheckInterval
-        }
-        if (idleSessionTimeout != "30s" && other.idleSessionTimeout == "30s") {
-            other.idleSessionTimeout = idleSessionTimeout
-        }
-        if (minIdleSession != 0 && other.minIdleSession == 0) other.minIdleSession = minIdleSession
-        if (disableReuse) other.disableReuse = true
-        if (clientMetadata.isNotBlank() && other.clientMetadata.isBlank()) {
-            other.clientMetadata = clientMetadata
-        }
+        copyFeatureFlag(other, AnyTLSBean::allowInsecure)
+        copyFeatureFlag(other, AnyTLSBean::disableSNI)
+        copyFeatureIfBlank(other, AnyTLSBean::utlsFingerprint)
+        copyFeatureFlag(other, AnyTLSBean::ech)
+        copyFeatureIfBlank(other, AnyTLSBean::echConfig)
+        copyFeatureIfBlank(other, AnyTLSBean::tlsFragment)
+        copyFeatureIfDefault(other, AnyTLSBean::tlsFragmentFallbackDelay, "500ms")
+        copyFeatureIfDefault(other, AnyTLSBean::idleSessionCheckInterval, "30s")
+        copyFeatureIfDefault(other, AnyTLSBean::idleSessionTimeout, "30s")
+        copyFeatureIfDefault(other, AnyTLSBean::minIdleSession, 0)
+        copyFeatureFlag(other, AnyTLSBean::disableReuse)
+        copyFeatureIfBlank(other, AnyTLSBean::clientMetadata)
     }
 
     override val defaultPort get() = 443

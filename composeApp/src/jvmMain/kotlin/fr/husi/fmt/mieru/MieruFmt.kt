@@ -13,9 +13,11 @@ import fr.husi.ktx.toJsonStringKxs
 import fr.husi.logLevelString
 import io.github.xchacha20_poly1305.kpuri.Url
 import io.github.xchacha20_poly1305.kpuri.buildUrl
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -24,62 +26,7 @@ import kotlinx.serialization.json.putJsonObject
 fun MieruBean.buildMieruConfig(port: Int, logLevel: Int): String {
     if (password.isEmpty()) error("mieru password is empty")
     val activeProfileName = name.ifBlank { "default" }
-    val profile = buildJsonObject {
-        put("profileName", activeProfileName)
-        putJsonObject("user") {
-            put("name", username)
-            put("password", password)
-        }
-        putJsonArray("servers") {
-            addJsonObject {
-                putJsonArray("portBindings") {
-                    if (serverPorts.isNotBlank()) {
-                        for (p in serverPorts.listByLineOrComma()) {
-                            val portNum = p.toIntOrNull()
-                            addJsonObject {
-                                if (portNum != null) {
-                                    put("port", portNum)
-                                } else {
-                                    put("portRange", p)
-                                }
-                                put("protocol", protocol.uppercase())
-                            }
-                        }
-                    } else {
-                        addJsonObject {
-                            put("port", finalPort)
-                            put("protocol", protocol.uppercase())
-                        }
-                    }
-                }
-                // mieru refuses to parse a domain name in the ipAddress field.
-                if (finalAddress.isIpAddress()) {
-                    put("ipAddress", finalAddress)
-                } else {
-                    put("domainName", finalAddress)
-                }
-            }
-        }
-        if (mtu > 0) {
-            put("mtu", mtu)
-        }
-        mieruMuxToString(serverMuxNumber)?.let { level ->
-            putJsonObject("multiplexing") { put("level", level) }
-        }
-        mieruHandshakeToString(handshakeMode)?.let { hsStr ->
-            put("handshakeMode", hsStr)
-        } ?: put("handshakeMode", "HANDSHAKE_STANDARD")
-        trafficPattern.blankAsNull()?.let { pattern ->
-            put(
-                "trafficPattern",
-                runCatching {
-                    pattern.parseMieruTrafficPattern()
-                }.getOrElse { _ ->
-                    decodeMieruTrafficPattern(pattern)
-                },
-            )
-        }
-    }
+    val profile = buildProfileJson(activeProfileName)
     return buildJsonObject {
         put("activeProfile", activeProfileName)
         put("socks5Port", port)
@@ -91,11 +38,81 @@ fun MieruBean.buildMieruConfig(port: Int, logLevel: Int): String {
     }.toJsonStringKxs()
 }
 
+private fun MieruBean.buildProfileJson(activeProfileName: String): JsonObject = buildJsonObject {
+    put("profileName", activeProfileName)
+    putJsonObject("user") {
+        put("name", username)
+        put("password", password)
+    }
+    putJsonArray("servers") {
+        addJsonObject {
+            put("portBindings", buildPortBindingsJson())
+            // mieru refuses to parse a domain name in the ipAddress field.
+            if (finalAddress.isIpAddress()) {
+                put("ipAddress", finalAddress)
+            } else {
+                put("domainName", finalAddress)
+            }
+        }
+    }
+    if (mtu > 0) {
+        put("mtu", mtu)
+    }
+    mieruMuxToString(serverMuxNumber)?.let { level ->
+        putJsonObject("multiplexing") { put("level", level) }
+    }
+    put("handshakeMode", mieruHandshakeToString(handshakeMode) ?: "HANDSHAKE_STANDARD")
+    trafficPattern.blankAsNull()?.let { pattern ->
+        put(
+            "trafficPattern",
+            runCatching {
+                pattern.parseMieruTrafficPattern()
+            }.getOrElse { _ ->
+                decodeMieruTrafficPattern(pattern)
+            },
+        )
+    }
+}
+
+private fun MieruBean.buildPortBindingsJson(): JsonArray {
+    val upperProtocol = protocol.uppercase()
+    return buildJsonArray {
+        if (serverPorts.isNotBlank()) {
+            for (p in serverPorts.listByLineOrComma()) {
+                val portNum = p.toIntOrNull()
+                addJsonObject {
+                    if (portNum != null) {
+                        put("port", portNum)
+                    } else {
+                        put("portRange", p)
+                    }
+                    put("protocol", upperProtocol)
+                }
+            }
+        } else {
+            addJsonObject {
+                put("port", finalPort)
+                put("protocol", upperProtocol)
+            }
+        }
+    }
+}
+
 private fun String.parseMieruTrafficPattern(): JsonElement {
     val root = kxs.parseToJsonElement(this) as? JsonObject
         ?: error("mieru traffic pattern is not a JSON object")
     return root["trafficPattern"] ?: root
 }
+
+private fun Url.firstQueryParameterNotBlank(vararg keys: String): String? {
+    for (key in keys) {
+        queryParameterNotBlank(key)?.let { return it }
+    }
+    return null
+}
+
+private fun Any.toCommaSeparatedString(): String =
+    (this as? List<*>)?.joinToString(",") ?: toString()
 
 fun parseMieru(link: String): MieruBean = MieruBean().apply {
     val url = Url.parse(link)
@@ -104,48 +121,33 @@ fun parseMieru(link: String): MieruBean = MieruBean().apply {
     username = url.username.orEmpty()
     password = url.password.orEmpty()
 
-    val portParam = url.queryParameterNotBlank("port")
-        ?: url.queryParameterNotBlank("server_ports")
-        ?: url.queryParameterNotBlank("server-ports")
-        ?: url.queryParameterNotBlank("port_range")
-        ?: url.queryParameterNotBlank("port-range")
-
+    val portParam = url.firstQueryParameterNotBlank(
+        "port", "server_ports", "server-ports", "port_range", "port-range",
+    )
     if (!portParam.isNullOrBlank()) {
-        if (portParam.contains("-") || portParam.contains(",")) {
-            serverPorts = portParam
+        val singlePort = portParam.takeUnless { '-' in it || ',' in it }?.toIntOrNull()
+        if (singlePort != null && (url.port.isNullOrBlank() || serverPort == defaultPort || serverPort == 0)) {
+            serverPort = singlePort
         } else {
-            val p = portParam.toIntOrNull()
-            if (p != null) {
-                if (url.port.isNullOrBlank() || serverPort == defaultPort || serverPort == 0) {
-                    serverPort = p
-                } else {
-                    serverPorts = portParam
-                }
-            } else {
-                serverPorts = portParam
-            }
+            serverPorts = portParam
         }
     }
 
-    protocol = url.queryParameterNotBlank("transport")?.uppercase()
-        ?: url.queryParameterNotBlank("protocol")?.uppercase()
+    protocol = url.firstQueryParameterNotBlank("transport", "protocol")?.uppercase()
         ?: MieruBean.PROTOCOL_TCP
 
     serverMuxNumber = url.queryParameterNotBlank("multiplexing")
-        ?.let { parseMieruMux(it) } ?: 0
+        ?.let(::parseMieruMux) ?: MieruBean.MUX_DEFAULT
 
-    handshakeMode = (url.queryParameterNotBlank("handshake_mode")
-        ?: url.queryParameterNotBlank("handshake-mode"))
-        ?.let { parseMieruHandshake(it) } ?: 1
+    handshakeMode = url.firstQueryParameterNotBlank("handshake_mode", "handshake-mode")
+        ?.let(::parseMieruHandshake) ?: MieruBean.HANDSHAKE_STANDARD
 
-    trafficPattern = url.queryParameterNotBlank("traffic_pattern")
-        ?: url.queryParameterNotBlank("traffic-pattern")
-        ?: ""
+    trafficPattern = url.firstQueryParameterNotBlank("traffic_pattern", "traffic-pattern") ?: ""
 
     mtu = url.queryParameterNotBlank("mtu")?.toIntOrNull() ?: 0
 
-    name = if (!url.fragment.isNullOrBlank()) url.fragment.orEmpty()
-        else url.queryParameterNotBlank("profile")
+    name = url.fragment?.takeIf { it.isNotBlank() }
+        ?: url.queryParameterNotBlank("profile")
         ?: ""
 }
 
@@ -162,10 +164,10 @@ fun MieruBean.toUri(): String = buildUrl("mierus") {
     val exportPort = if (serverPorts.isNotBlank()) serverPorts else serverPort.toString()
     addQueryParameter("port", exportPort)
     addQueryParameter("protocol", protocol.uppercase())
-    if (serverMuxNumber > 0) {
+    if (serverMuxNumber > MieruBean.MUX_DEFAULT) {
         addQueryParameter("multiplexing", mieruMuxToString(serverMuxNumber))
     }
-    if (handshakeMode != 0) {
+    if (handshakeMode != MieruBean.HANDSHAKE_DEFAULT) {
         addQueryParameter("handshake-mode", mieruHandshakeToString(handshakeMode))
     }
     if (mtu > 0) {
@@ -184,34 +186,34 @@ fun MieruBean.toUri(): String = buildUrl("mierus") {
 }.toString()
 
 internal fun parseMieruMux(link: String): Int? = when (link.uppercase()) {
-    "MULTIPLEXING_DEFAULT", "DEFAULT" -> 0
-    "MULTIPLEXING_OFF", "OFF" -> 4
-    "MULTIPLEXING_LOW", "LOW" -> 1
-    "MULTIPLEXING_MIDDLE", "MIDDLE", "MULTIPLEXING_MEDIUM", "MEDIUM" -> 2
-    "MULTIPLEXING_HIGH", "HIGH" -> 3
+    "MULTIPLEXING_DEFAULT", "DEFAULT" -> MieruBean.MUX_DEFAULT
+    "MULTIPLEXING_OFF", "OFF" -> MieruBean.MUX_OFF
+    "MULTIPLEXING_LOW", "LOW" -> MieruBean.MUX_LOW
+    "MULTIPLEXING_MIDDLE", "MIDDLE", "MULTIPLEXING_MEDIUM", "MEDIUM" -> MieruBean.MUX_MIDDLE
+    "MULTIPLEXING_HIGH", "HIGH" -> MieruBean.MUX_HIGH
     else -> link.toIntOrNull()
 }
 
 internal fun mieruMuxToString(level: Int): String? = when (level) {
-    // 0 is "not set": the field is omitted and mieru uses its default.
-    1 -> "MULTIPLEXING_LOW"
-    2 -> "MULTIPLEXING_MIDDLE"
-    3 -> "MULTIPLEXING_HIGH"
-    4 -> "MULTIPLEXING_OFF"
+    // MUX_DEFAULT (0) is "not set": the field is omitted and mieru uses its default.
+    MieruBean.MUX_LOW -> "MULTIPLEXING_LOW"
+    MieruBean.MUX_MIDDLE -> "MULTIPLEXING_MIDDLE"
+    MieruBean.MUX_HIGH -> "MULTIPLEXING_HIGH"
+    MieruBean.MUX_OFF -> "MULTIPLEXING_OFF"
     else -> null
 }
 
 internal fun parseMieruHandshake(mode: String): Int? = when (mode.uppercase()) {
-    "HANDSHAKE_DEFAULT", "DEFAULT" -> 0
-    "HANDSHAKE_STANDARD", "STANDARD", "1-RTT" -> 1
-    "HANDSHAKE_NO_WAIT", "0-RTT", "NO_WAIT" -> 2
+    "HANDSHAKE_DEFAULT", "DEFAULT" -> MieruBean.HANDSHAKE_DEFAULT
+    "HANDSHAKE_STANDARD", "STANDARD", "1-RTT" -> MieruBean.HANDSHAKE_STANDARD
+    "HANDSHAKE_NO_WAIT", "0-RTT", "NO_WAIT" -> MieruBean.HANDSHAKE_NO_WAIT
     else -> mode.toIntOrNull()
 }
 
 internal fun mieruHandshakeToString(mode: Int): String? = when (mode) {
-    0 -> "HANDSHAKE_DEFAULT"
-    1 -> "HANDSHAKE_STANDARD"
-    2 -> "HANDSHAKE_NO_WAIT"
+    MieruBean.HANDSHAKE_DEFAULT -> "HANDSHAKE_DEFAULT"
+    MieruBean.HANDSHAKE_STANDARD -> "HANDSHAKE_STANDARD"
+    MieruBean.HANDSHAKE_NO_WAIT -> "HANDSHAKE_NO_WAIT"
     else -> null
 }
 
@@ -229,6 +231,7 @@ fun buildSingBoxOutboundMieruBean(bean: MieruBean): SingBoxOptions.Outbound_Mier
         password = bean.password
         multiplexing = mieruMuxToString(bean.serverMuxNumber)
         handshake_mode = mieruHandshakeToString(bean.handshakeMode)
+        // Legacy configs occasionally stored "1" as a placeholder; omit it when exporting.
         traffic_pattern = bean.trafficPattern.takeIf { it.isNotBlank() && it != "1" }
         mtu = bean.mtu.takeIf { it > 0 }
     }
@@ -238,11 +241,11 @@ fun parseMieruOutbound(json: JSONMap): MieruBean = MieruBean().apply {
     parseBoxOutbound(json) { key, value ->
         when (key) {
             "server_ports", "server-ports", "port_range", "port-range", "port_ranges", "port-ranges" -> {
-                serverPorts = (value as? List<*>)?.joinToString(",") ?: value.toString()
+                serverPorts = value.toCommaSeparatedString()
             }
             "port" -> {
-                val strVal = (value as? List<*>)?.joinToString(",") ?: value.toString()
-                if (strVal.contains("-") || strVal.contains(",")) {
+                val strVal = value.toCommaSeparatedString()
+                if ('-' in strVal || ',' in strVal) {
                     serverPorts = strVal
                 } else {
                     strVal.toIntOrNull()?.let { serverPort = it }
@@ -251,8 +254,8 @@ fun parseMieruOutbound(json: JSONMap): MieruBean = MieruBean().apply {
             "transport" -> protocol = value.toString().uppercase()
             "username", "user" -> username = value.toString()
             "password", "pass" -> password = value.toString()
-            "multiplexing" -> serverMuxNumber = parseMieruMux(value.toString()) ?: 0
-            "handshake_mode", "handshake-mode" -> handshakeMode = parseMieruHandshake(value.toString()) ?: 0
+            "multiplexing" -> serverMuxNumber = parseMieruMux(value.toString()) ?: MieruBean.MUX_DEFAULT
+            "handshake_mode", "handshake-mode" -> handshakeMode = parseMieruHandshake(value.toString()) ?: MieruBean.HANDSHAKE_DEFAULT
             "traffic_pattern", "traffic-pattern" -> trafficPattern = value.toString()
             "mtu" -> mtu = value.toString().toIntOrNull() ?: 0
         }

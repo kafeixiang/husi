@@ -3,6 +3,8 @@ package fr.husi.fmt.trojan_go
 import fr.husi.fmt.AbstractBean
 import fr.husi.fmt.BeanConverters
 import fr.husi.fmt.ValidateResult
+import fr.husi.fmt.copyFeatureFlag
+import fr.husi.fmt.copyFeatureIfBlank
 import fr.husi.io.BinaryInput
 import fr.husi.io.BinaryOutput
 import fr.husi.resources.Res
@@ -104,17 +106,17 @@ class TrojanGoBean : AbstractBean() {
 
     override fun applyFeatureSettings(other: AbstractBean) {
         if (other !is TrojanGoBean) return
-        if (allowInsecure) other.allowInsecure = true
-        if (mux) other.mux = true
-        if (!udp) other.udp = false
-        if (plugin.isNotBlank() && other.plugin.isBlank()) other.plugin = plugin
-        if (fingerprint.isNotBlank() && other.fingerprint.isBlank()) other.fingerprint = fingerprint
-        if (alpn.isNotBlank() && other.alpn.isBlank()) other.alpn = alpn
-        if (tcpFastOpen) other.tcpFastOpen = true
+        copyFeatureFlag(other, TrojanGoBean::allowInsecure)
+        copyFeatureFlag(other, TrojanGoBean::mux)
+        copyFeatureFlag(other, TrojanGoBean::udp, defaultValue = true)
+        copyFeatureIfBlank(other, TrojanGoBean::plugin)
+        copyFeatureIfBlank(other, TrojanGoBean::fingerprint)
+        copyFeatureIfBlank(other, TrojanGoBean::alpn)
+        copyFeatureFlag(other, TrojanGoBean::tcpFastOpen)
     }
 
     override fun clone(): TrojanGoBean {
-        return BeanConverters.trojanGoDeserialize(BeanConverters.serialize(this))!!
+        return BeanConverters.deserialize(TrojanGoBean(), BeanConverters.serialize(this))
     }
 
     override val defaultPort get() = 443
