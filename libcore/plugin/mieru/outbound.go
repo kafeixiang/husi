@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,10 +40,10 @@ var (
 
 type Outbound struct {
 	outbound.Adapter
-	dialer N.Dialer
 	logger log.ContextLogger
 	client mieruclient.Client
 	mu     sync.Mutex
+	closed bool
 }
 
 func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options pluginoption.MieruOutboundOptions) (adapter.Outbound, error) {
@@ -72,7 +71,6 @@ func NewOutbound(ctx context.Context, router adapter.Router, logger log.ContextL
 
 	return &Outbound{
 		Adapter: outbound.NewAdapterWithDialerOptions(pluginoption.TypeMieru, tag, []string{N.NetworkTCP, N.NetworkUDP}, options.DialerOptions),
-		dialer:  outboundDialer,
 		logger:  logger,
 		client:  c,
 	}, nil
@@ -82,6 +80,9 @@ func (o *Outbound) ensureClientIsRunning() error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
+	if o.closed {
+		return net.ErrClosed
+	}
 	if o.client.IsRunning() {
 		return nil
 	}
@@ -92,17 +93,24 @@ func (o *Outbound) ensureClientIsRunning() error {
 	return nil
 }
 
-func (o *Outbound) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
-	ctx, metadata := adapter.ExtendContext(ctx)
-	metadata.Outbound = o.Tag()
-	metadata.Destination = destination
-
-	if err := o.ensureClientIsRunning(); err != nil {
-		return nil, err
+func (o *Outbound) stopClientLocked() error {
+	if o.client != nil && o.client.IsRunning() {
+		return o.client.Stop()
 	}
+	return nil
+}
 
+func (o *Outbound) DialContext(ctx context.Context, network string, destination M.Socksaddr) (net.Conn, error) {
 	switch N.NetworkName(network) {
 	case N.NetworkTCP:
+		ctx, metadata := adapter.ExtendContext(ctx)
+		metadata.Outbound = o.Tag()
+		metadata.Destination = destination
+
+		if err := o.ensureClientIsRunning(); err != nil {
+			return nil, err
+		}
+
 		o.logger.InfoContext(ctx, "outbound connection to ", destination)
 		d, err := socksAddrToNetAddrSpec(destination, "tcp")
 		if err != nil {
@@ -110,24 +118,13 @@ func (o *Outbound) DialContext(ctx context.Context, network string, destination 
 		}
 		return o.client.DialContext(ctx, d)
 	case N.NetworkUDP:
-		o.logger.InfoContext(ctx, "outbound UoT packet connection to ", destination)
-		d, err := socksAddrToNetAddrSpec(destination, "udp")
-		if err != nil {
-			return nil, E.Cause(err, "failed to convert destination address")
-		}
-		streamConn, err := o.client.DialContext(ctx, d)
+		pc, err := o.ListenPacket(ctx, destination)
 		if err != nil {
 			return nil, err
 		}
-		udpWrapper := &threadSafePacketConn{
-			PacketConn: mierucommon.NewUDPAssociateWrapper(
-				mierucommon.NewPacketOverStreamTunnel(streamConn),
-				mierucommon.UDPAssociateReadFromFQDN{},
-			),
-		}
-		return bufio.NewBindPacketConn(udpWrapper, destination), nil
+		return bufio.NewBindPacketConn(pc, destination), nil
 	default:
-		return nil, os.ErrInvalid
+		return nil, E.Extend(N.ErrUnknownNetwork, network)
 	}
 }
 
@@ -160,9 +157,7 @@ func (o *Outbound) ListenPacket(ctx context.Context, destination M.Socksaddr) (n
 func (o *Outbound) InterfaceUpdated(ctx context.Context) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.client != nil && o.client.IsRunning() {
-		_ = o.client.Stop()
-	}
+	_ = o.stopClientLocked()
 }
 
 func (o *Outbound) Start(stage adapter.StartStage, scope *adapter.Scope) error {
@@ -176,10 +171,8 @@ func (o *Outbound) Start(stage adapter.StartStage, scope *adapter.Scope) error {
 func (o *Outbound) Close() error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.client != nil && o.client.IsRunning() {
-		return o.client.Stop()
-	}
-	return nil
+	o.closed = true
+	return o.stopClientLocked()
 }
 
 // mieruDialer is an adapter to mieru dialer interface.
@@ -316,49 +309,127 @@ func parseTrafficPattern(s string) (*mierupb.TrafficPattern, error) {
 	return mierutp.Decode(s)
 }
 
-func buildMieruClientConfig(options pluginoption.MieruOutboundOptions, dialer mieruDialer, dnsRouter adapter.DNSRouter) (*mieruclient.ClientConfig, error) {
-	if err := validateMieruOptions(options); err != nil {
-		return nil, fmt.Errorf("failed to validate mieru options: %w", err)
-	}
+type parsedMieruOptions struct {
+	transportProtocol *mierupb.TransportProtocol
+	portBindings      []*mierupb.PortBinding
+	hasMultiplexing   bool
+	multiplexing      mierupb.MultiplexingLevel
+	hasHandshakeMode  bool
+	handshakeMode     mierupb.HandshakeMode
+	trafficPattern    *mierupb.TrafficPattern
+}
 
+func parseMieruOptions(options pluginoption.MieruOutboundOptions) (*parsedMieruOptions, error) {
+	if options.Server == "" {
+		return nil, fmt.Errorf("server is empty")
+	}
+	if options.ServerPort == 0 && len(options.ServerPortRanges) == 0 {
+		return nil, fmt.Errorf("either server_port or server_ports must be set")
+	}
 	transport := strings.ToUpper(options.Transport)
 	if transport == "" {
 		transport = "TCP"
 	}
-
 	var transportProtocol *mierupb.TransportProtocol
 	switch transport {
 	case "TCP":
 		transportProtocol = mierupb.TransportProtocol_TCP.Enum()
 	case "UDP":
 		transportProtocol = mierupb.TransportProtocol_UDP.Enum()
+	default:
+		return nil, fmt.Errorf("transport must be TCP or UDP")
 	}
-	server := &mierupb.ServerEndpoint{}
+
+	if options.UserName == "" {
+		return nil, fmt.Errorf("username is empty")
+	}
+	if options.Password == "" {
+		return nil, fmt.Errorf("password is empty")
+	}
+
+	parsed := &parsedMieruOptions{
+		transportProtocol: transportProtocol,
+	}
+
 	boundPorts := make(map[int32]bool)
 	if options.ServerPort != 0 {
 		port := int32(options.ServerPort)
-		server.PortBindings = append(server.PortBindings, &mierupb.PortBinding{
+		parsed.portBindings = append(parsed.portBindings, &mierupb.PortBinding{
 			Port:     new(port),
 			Protocol: transportProtocol,
 		})
 		boundPorts[port] = true
 	}
-	for _, pr := range options.ServerPortRanges {
-		if portNum, err := strconv.Atoi(pr); err == nil {
-			port := int32(portNum)
+	for _, rawPR := range options.ServerPortRanges {
+		pr := strings.TrimSpace(rawPR)
+		begin, end, err := parsePortOrRange(pr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid server_ports format %q: %w", rawPR, err)
+		}
+		if begin < 1 || begin > 65535 {
+			return nil, fmt.Errorf("begin port must be between 1 and 65535")
+		}
+		if end < 1 || end > 65535 {
+			return nil, fmt.Errorf("end port must be between 1 and 65535")
+		}
+		if begin > end {
+			return nil, fmt.Errorf("begin port must be less than or equal to end port")
+		}
+		if begin == end && !strings.Contains(pr, "-") {
+			port := int32(begin)
 			if !boundPorts[port] {
-				server.PortBindings = append(server.PortBindings, &mierupb.PortBinding{
+				parsed.portBindings = append(parsed.portBindings, &mierupb.PortBinding{
 					Port:     new(port),
 					Protocol: transportProtocol,
 				})
 				boundPorts[port] = true
 			}
 		} else {
-			server.PortBindings = append(server.PortBindings, &mierupb.PortBinding{
+			parsed.portBindings = append(parsed.portBindings, &mierupb.PortBinding{
 				PortRange: new(pr),
 				Protocol:  transportProtocol,
 			})
 		}
+	}
+
+	if options.Multiplexing != "" {
+		mux, ok := mieruMuxValue(options.Multiplexing)
+		if !ok {
+			return nil, fmt.Errorf("invalid multiplexing level: %s", options.Multiplexing)
+		}
+		parsed.hasMultiplexing = true
+		parsed.multiplexing = mux
+	}
+	if options.HandshakeMode != "" {
+		hs, ok := mieruHandshakeValue(options.HandshakeMode)
+		if !ok {
+			return nil, fmt.Errorf("invalid handshake mode: %s", options.HandshakeMode)
+		}
+		parsed.hasHandshakeMode = true
+		parsed.handshakeMode = hs
+	}
+	if options.TrafficPattern != "" {
+		tp, err := parseTrafficPattern(options.TrafficPattern)
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode traffic pattern %q: %w", options.TrafficPattern, err)
+		}
+		if err := mierutp.Validate(tp); err != nil {
+			return nil, fmt.Errorf("invalid traffic pattern %q: %w", options.TrafficPattern, err)
+		}
+		parsed.trafficPattern = tp
+	}
+
+	return parsed, nil
+}
+
+func buildMieruClientConfig(options pluginoption.MieruOutboundOptions, dialer mieruDialer, dnsRouter adapter.DNSRouter) (*mieruclient.ClientConfig, error) {
+	parsed, err := parseMieruOptions(options)
+	if err != nil {
+		return nil, fmt.Errorf("failed to validate mieru options: %w", err)
+	}
+
+	server := &mierupb.ServerEndpoint{
+		PortBindings: parsed.portBindings,
 	}
 	if M.IsDomainName(options.Server) {
 		server.DomainName = new(options.Server)
@@ -384,124 +455,63 @@ func buildMieruClientConfig(options pluginoption.MieruOutboundOptions, dialer mi
 	if options.MTU > 0 {
 		config.Profile.Mtu = new(int32(options.MTU))
 	}
-	if multiplexing, ok := mieruMuxValue(options.Multiplexing); ok {
+	if parsed.hasMultiplexing {
 		config.Profile.Multiplexing = &mierupb.MultiplexingConfig{
-			Level: multiplexing.Enum(),
+			Level: parsed.multiplexing.Enum(),
 		}
 	}
-	if handshakeMode, ok := mieruHandshakeValue(options.HandshakeMode); ok {
-		config.Profile.HandshakeMode = (&handshakeMode).Enum()
+	if parsed.hasHandshakeMode {
+		hs := parsed.handshakeMode
+		config.Profile.HandshakeMode = (&hs).Enum()
 	}
-	if options.TrafficPattern != "" {
-		trafficPattern, err := parseTrafficPattern(options.TrafficPattern)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse traffic pattern: %w", err)
-		}
-		config.Profile.TrafficPattern = trafficPattern
+	if parsed.trafficPattern != nil {
+		config.Profile.TrafficPattern = parsed.trafficPattern
 	}
 	return config, nil
 }
 
-func validateMieruOptions(options pluginoption.MieruOutboundOptions) error {
-	if options.Server == "" {
-		return fmt.Errorf("server is empty")
+func parseProtoEnum[E ~int32](s string, valueMap map[string]int32, nameMap map[int32]string, aliases map[string]E) (E, bool) {
+	if v, ok := valueMap[s]; ok {
+		return E(v), true
 	}
-	if options.ServerPort == 0 && len(options.ServerPortRanges) == 0 {
-		return fmt.Errorf("either server_port or server_ports must be set")
+	upper := strings.ToUpper(s)
+	if v, ok := valueMap[upper]; ok {
+		return E(v), true
 	}
-	for _, pr := range options.ServerPortRanges {
-		begin, end, err := parsePortOrRange(pr)
-		if err != nil {
-			return fmt.Errorf("invalid server_ports format %q: %w", pr, err)
-		}
-		if begin < 1 || begin > 65535 {
-			return fmt.Errorf("begin port must be between 1 and 65535")
-		}
-		if end < 1 || end > 65535 {
-			return fmt.Errorf("end port must be between 1 and 65535")
-		}
-		if begin > end {
-			return fmt.Errorf("begin port must be less than or equal to end port")
+	if num, err := strconv.Atoi(s); err == nil {
+		if _, ok := nameMap[int32(num)]; ok {
+			return E(num), true
 		}
 	}
-	transport := strings.ToUpper(options.Transport)
-	if transport != "" && transport != "TCP" && transport != "UDP" {
-		return fmt.Errorf("transport must be TCP or UDP")
+	if v, ok := aliases[upper]; ok {
+		return v, true
 	}
-	if options.UserName == "" {
-		return fmt.Errorf("username is empty")
-	}
-	if options.Password == "" {
-		return fmt.Errorf("password is empty")
-	}
-	if options.Multiplexing != "" {
-		if _, ok := mieruMuxValue(options.Multiplexing); !ok {
-			return fmt.Errorf("invalid multiplexing level: %s", options.Multiplexing)
-		}
-	}
-	if options.HandshakeMode != "" {
-		if _, ok := mieruHandshakeValue(options.HandshakeMode); !ok {
-			return fmt.Errorf("invalid handshake mode: %s", options.HandshakeMode)
-		}
-	}
-	if options.TrafficPattern != "" {
-		trafficPattern, err := parseTrafficPattern(options.TrafficPattern)
-		if err != nil {
-			return fmt.Errorf("failed to decode traffic pattern %q: %w", options.TrafficPattern, err)
-		}
-		if err := mierutp.Validate(trafficPattern); err != nil {
-			return fmt.Errorf("invalid traffic pattern %q: %w", options.TrafficPattern, err)
-		}
-	}
-	return nil
+	return 0, false
+}
+
+var mieruMuxAliases = map[string]mierupb.MultiplexingLevel{
+	"MIDDLE":              mierupb.MultiplexingLevel_MULTIPLEXING_MIDDLE,
+	"MEDIUM":              mierupb.MultiplexingLevel_MULTIPLEXING_MIDDLE,
+	"MULTIPLEXING_MEDIUM": mierupb.MultiplexingLevel_MULTIPLEXING_MIDDLE,
+	"LOW":                 mierupb.MultiplexingLevel_MULTIPLEXING_LOW,
+	"HIGH":                mierupb.MultiplexingLevel_MULTIPLEXING_HIGH,
+	"OFF":                 mierupb.MultiplexingLevel_MULTIPLEXING_OFF,
+}
+
+var mieruHandshakeAliases = map[string]mierupb.HandshakeMode{
+	"DEFAULT":  mierupb.HandshakeMode_HANDSHAKE_DEFAULT,
+	"STANDARD": mierupb.HandshakeMode_HANDSHAKE_STANDARD,
+	"1-RTT":    mierupb.HandshakeMode_HANDSHAKE_STANDARD,
+	"NO_WAIT":  mierupb.HandshakeMode_HANDSHAKE_NO_WAIT,
+	"0-RTT":    mierupb.HandshakeMode_HANDSHAKE_NO_WAIT,
 }
 
 func mieruMuxValue(s string) (mierupb.MultiplexingLevel, bool) {
-	if v, ok := mierupb.MultiplexingLevel_value[s]; ok {
-		return mierupb.MultiplexingLevel(v), true
-	}
-	if v, ok := mierupb.MultiplexingLevel_value[strings.ToUpper(s)]; ok {
-		return mierupb.MultiplexingLevel(v), true
-	}
-	if num, err := strconv.Atoi(s); err == nil {
-		if _, ok := mierupb.MultiplexingLevel_name[int32(num)]; ok {
-			return mierupb.MultiplexingLevel(num), true
-		}
-	}
-	switch strings.ToUpper(s) {
-	case "MIDDLE", "MEDIUM", "MULTIPLEXING_MEDIUM", "MULTIPLEXING_MIDDLE":
-		return mierupb.MultiplexingLevel_MULTIPLEXING_MIDDLE, true
-	case "LOW", "MULTIPLEXING_LOW":
-		return mierupb.MultiplexingLevel_MULTIPLEXING_LOW, true
-	case "HIGH", "MULTIPLEXING_HIGH":
-		return mierupb.MultiplexingLevel_MULTIPLEXING_HIGH, true
-	case "OFF", "MULTIPLEXING_OFF":
-		return mierupb.MultiplexingLevel_MULTIPLEXING_OFF, true
-	}
-	return 0, false
+	return parseProtoEnum(s, mierupb.MultiplexingLevel_value, mierupb.MultiplexingLevel_name, mieruMuxAliases)
 }
 
 func mieruHandshakeValue(s string) (mierupb.HandshakeMode, bool) {
-	if v, ok := mierupb.HandshakeMode_value[s]; ok {
-		return mierupb.HandshakeMode(v), true
-	}
-	if v, ok := mierupb.HandshakeMode_value[strings.ToUpper(s)]; ok {
-		return mierupb.HandshakeMode(v), true
-	}
-	if num, err := strconv.Atoi(s); err == nil {
-		if _, ok := mierupb.HandshakeMode_name[int32(num)]; ok {
-			return mierupb.HandshakeMode(num), true
-		}
-	}
-	switch strings.ToUpper(s) {
-	case "DEFAULT", "HANDSHAKE_DEFAULT":
-		return mierupb.HandshakeMode_HANDSHAKE_DEFAULT, true
-	case "STANDARD", "HANDSHAKE_STANDARD", "1-RTT":
-		return mierupb.HandshakeMode_HANDSHAKE_STANDARD, true
-	case "NO_WAIT", "HANDSHAKE_NO_WAIT", "0-RTT":
-		return mierupb.HandshakeMode_HANDSHAKE_NO_WAIT, true
-	}
-	return 0, false
+	return parseProtoEnum(s, mierupb.HandshakeMode_value, mierupb.HandshakeMode_name, mieruHandshakeAliases)
 }
 
 func parsePortOrRange(s string) (int, int, error) {

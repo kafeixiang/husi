@@ -1,7 +1,9 @@
 package pluginoption
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"strconv"
 
 	"github.com/sagernet/sing-box/option"
@@ -11,55 +13,47 @@ import (
 type flexString string
 
 func (s *flexString) UnmarshalJSON(data []byte) error {
-	if len(data) == 0 || string(data) == "null" {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil
 	}
 	var str string
-	if err := json.Unmarshal(data, &str); err == nil {
+	if err := json.Unmarshal(trimmed, &str); err == nil {
 		*s = flexString(str)
 		return nil
 	}
 	var num int64
-	if err := json.Unmarshal(data, &num); err == nil {
+	if err := json.Unmarshal(trimmed, &num); err == nil {
 		*s = flexString(strconv.FormatInt(num, 10))
 		return nil
 	}
-	return nil
+	return fmt.Errorf("expected string or integer, got %s", string(trimmed))
 }
 
 type stringList []string
 
 func (s *stringList) UnmarshalJSON(data []byte) error {
-	if len(data) == 0 || string(data) == "null" {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil
 	}
-	if data[0] == '[' {
-		var list []string
-		if err := json.Unmarshal(data, &list); err == nil {
-			*s = list
-			return nil
+	if trimmed[0] == '[' {
+		var items []flexString
+		if err := json.Unmarshal(trimmed, &items); err != nil {
+			return err
 		}
-		var numList []int64
-		if err := json.Unmarshal(data, &numList); err == nil {
-			strList := make([]string, len(numList))
-			for i, n := range numList {
-				strList[i] = strconv.FormatInt(n, 10)
-			}
-			*s = strList
-			return nil
+		list := make([]string, len(items))
+		for i, item := range items {
+			list[i] = string(item)
 		}
+		*s = list
 		return nil
 	}
-	var str string
-	if err := json.Unmarshal(data, &str); err == nil {
-		*s = []string{str}
-		return nil
+	var single flexString
+	if err := single.UnmarshalJSON(trimmed); err != nil {
+		return err
 	}
-	var num int64
-	if err := json.Unmarshal(data, &num); err == nil {
-		*s = []string{strconv.FormatInt(num, 10)}
-		return nil
-	}
+	*s = []string{string(single)}
 	return nil
 }
 
@@ -76,8 +70,27 @@ type MieruOutboundOptions struct {
 	MTU              int                        `json:"mtu,omitempty"`
 }
 
+func firstNonEmptyString(candidates ...string) string {
+	for _, c := range candidates {
+		if c != "" {
+			return c
+		}
+	}
+	return ""
+}
+
+func firstNonEmptySlice(candidates ...[]string) []string {
+	for _, c := range candidates {
+		if len(c) > 0 {
+			return c
+		}
+	}
+	return nil
+}
+
 func (o *MieruOutboundOptions) UnmarshalJSON(data []byte) error {
 	type Alias MieruOutboundOptions
+	// Shadow fields that accept either strings, integers, or hyphen/underscore aliases.
 	var raw struct {
 		Alias
 		User            flexString `json:"user,omitempty"`
@@ -99,51 +112,26 @@ func (o *MieruOutboundOptions) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*o = MieruOutboundOptions(raw.Alias)
-	if o.UserName == "" && raw.User != "" {
-		o.UserName = string(raw.User)
-	}
-	if o.Password == "" && raw.Pass != "" {
-		o.Password = string(raw.Pass)
-	}
+	o.UserName = firstNonEmptyString(o.UserName, string(raw.User))
+	o.Password = firstNonEmptyString(o.Password, string(raw.Pass))
 	if len(o.ServerPortRanges) == 0 {
-		var found []string
-		if len(raw.ServerPorts) > 0 {
-			found = raw.ServerPorts
-		} else if len(raw.ServerPorts1) > 0 {
-			found = raw.ServerPorts1
-		} else if len(raw.PortRange) > 0 {
-			found = raw.PortRange
-		} else if len(raw.PortRange1) > 0 {
-			found = raw.PortRange1
-		} else if len(raw.PortRanges) > 0 {
-			found = raw.PortRanges
-		} else if len(raw.PortRanges1) > 0 {
-			found = raw.PortRanges1
-		} else if len(raw.Port) > 0 {
-			if o.ServerPort == 0 {
-				found = raw.Port
-			}
+		found := firstNonEmptySlice(
+			raw.ServerPorts,
+			raw.ServerPorts1,
+			raw.PortRange,
+			raw.PortRange1,
+			raw.PortRanges,
+			raw.PortRanges1,
+		)
+		if len(found) == 0 && o.ServerPort == 0 {
+			found = raw.Port
 		}
 		if len(found) > 0 {
 			o.ServerPortRanges = badoption.Listable[string](found)
 		}
 	}
-	if o.HandshakeMode == "" {
-		if raw.HandshakeMode != "" {
-			o.HandshakeMode = string(raw.HandshakeMode)
-		} else if raw.HandshakeMode1 != "" {
-			o.HandshakeMode = string(raw.HandshakeMode1)
-		}
-	}
-	if o.Multiplexing == "" && raw.Multiplexing != "" {
-		o.Multiplexing = string(raw.Multiplexing)
-	}
-	if o.TrafficPattern == "" {
-		if raw.TrafficPattern != "" {
-			o.TrafficPattern = string(raw.TrafficPattern)
-		} else if raw.TrafficPattern1 != "" {
-			o.TrafficPattern = string(raw.TrafficPattern1)
-		}
-	}
+	o.HandshakeMode = firstNonEmptyString(o.HandshakeMode, string(raw.HandshakeMode), string(raw.HandshakeMode1))
+	o.Multiplexing = firstNonEmptyString(o.Multiplexing, string(raw.Multiplexing))
+	o.TrafficPattern = firstNonEmptyString(o.TrafficPattern, string(raw.TrafficPattern), string(raw.TrafficPattern1))
 	return nil
 }
