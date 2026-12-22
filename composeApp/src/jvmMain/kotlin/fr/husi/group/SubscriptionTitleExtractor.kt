@@ -1,21 +1,24 @@
 package fr.husi.group
 
+import fr.husi.database.ProxyGroup
 import fr.husi.ktx.b64DecodeToString
 import fr.husi.ktx.blankAsNull
 import fr.husi.ktx.unUrlSafe
 
 object SubscriptionTitleExtractor {
 
+    private val STRIPPABLE_EXTENSIONS = listOf(".yaml", ".yml", ".json", ".txt", ".conf")
+    private val COMMENT_TITLE_PREFIXES = listOf("profile-title:", "subscription-title:", "title:")
+
     fun decodeHeaderTitle(rawHeader: String?): String? {
         if (rawHeader.isNullOrBlank()) return null
         var trimmed = rawHeader.trim()
 
         if (trimmed.startsWith("base64:", ignoreCase = true)) {
-            val _ = runCatching {
-                val b64 = trimmed.substring(7).trim()
-                val decoded = b64.b64DecodeToString().trim()
-                if (decoded.isNotBlank()) return decoded
-            }
+            val decoded = runCatching {
+                trimmed.substring(7).trim().b64DecodeToString().trim()
+            }.getOrNull()
+            if (!decoded.isNullOrBlank()) return decoded
         }
 
         if (trimmed.startsWith("UTF-8''", ignoreCase = true)) {
@@ -23,10 +26,10 @@ object SubscriptionTitleExtractor {
         }
 
         if (trimmed.contains("%")) {
-            val _ = runCatching {
-                val decoded = trimmed.unUrlSafe().trim()
-                if (decoded.isNotBlank()) return decoded
-            }
+            val decoded = runCatching {
+                trimmed.unUrlSafe().trim()
+            }.getOrNull()
+            if (!decoded.isNullOrBlank()) return decoded
         }
 
         return trimmed.blankAsNull()
@@ -35,26 +38,21 @@ object SubscriptionTitleExtractor {
     fun extractFilenameFromContentDisposition(disposition: String?): String? {
         if (disposition.isNullOrBlank()) return null
 
-        var filename: String? = null
-        if (disposition.contains("filename*=", ignoreCase = true)) {
-            val part = disposition.substringAfter("filename*=", "").substringBefore(";")
-            filename = decodeHeaderTitle(part)
-        }
-        if (filename.isNullOrBlank() && disposition.contains("filename=", ignoreCase = true)) {
-            val part = disposition.substringAfter("filename=", "").substringBefore(";").trim().removeSurrounding("\"").removeSurrounding("'")
-            filename = decodeHeaderTitle(part)
-        }
+        val filename = extractDispositionParam(disposition, "filename*=")
+            ?.let(::decodeHeaderTitle)
+            ?.blankAsNull()
+            ?: extractDispositionParam(disposition, "filename=")
+                ?.trim()
+                ?.removeSurrounding("\"")
+                ?.removeSurrounding("'")
+                ?.let(::decodeHeaderTitle)
+                ?.blankAsNull()
+            ?: return null
 
-        if (!filename.isNullOrBlank()) {
-            val name = filename.removeSuffix(".yaml")
-                .removeSuffix(".yml")
-                .removeSuffix(".json")
-                .removeSuffix(".txt")
-                .removeSuffix(".conf")
-                .trim()
-            return name.blankAsNull()
-        }
-        return null
+        return STRIPPABLE_EXTENSIONS
+            .fold(filename) { acc, ext -> acc.removeSuffix(ext) }
+            .trim()
+            .blankAsNull()
     }
 
     fun extractTitleFromContent(content: String?): String? {
@@ -63,17 +61,13 @@ object SubscriptionTitleExtractor {
             val trimmed = line.trim()
             if (trimmed.startsWith("#")) {
                 val comment = trimmed.removePrefix("#").trim()
-                if (comment.startsWith("profile-title:", ignoreCase = true)) {
-                    return decodeHeaderTitle(comment.substringAfter("profile-title:").trim())
-                }
-                if (comment.startsWith("subscription-title:", ignoreCase = true)) {
-                    return decodeHeaderTitle(comment.substringAfter("subscription-title:").trim())
-                }
-                if (comment.startsWith("title:", ignoreCase = true)) {
-                    return decodeHeaderTitle(comment.substringAfter("title:").trim())
+                for (prefix in COMMENT_TITLE_PREFIXES) {
+                    if (comment.startsWith(prefix, ignoreCase = true)) {
+                        return decodeHeaderTitle(comment.substring(prefix.length).trim())
+                    }
                 }
             } else if (trimmed.startsWith("profile-title:", ignoreCase = true)) {
-                return decodeHeaderTitle(trimmed.substringAfter("profile-title:").trim())
+                return decodeHeaderTitle(trimmed.substring("profile-title:".length).trim())
             }
         }
         return null
@@ -87,5 +81,26 @@ object SubscriptionTitleExtractor {
         return decodeHeaderTitle(profileTitleHeader)
             ?: extractFilenameFromContentDisposition(contentDispositionHeader)
             ?: extractTitleFromContent(content)
+    }
+
+    fun applyExtractedTitle(
+        proxyGroup: ProxyGroup,
+        headerLookup: (String) -> String?,
+        content: String? = null,
+    ) {
+        val extractedTitle = extractTitle(
+            profileTitleHeader = headerLookup("profile-title") ?: headerLookup("subscription-title"),
+            contentDispositionHeader = headerLookup("content-disposition"),
+            content = content,
+        )
+        if (!extractedTitle.isNullOrBlank()) {
+            proxyGroup.name = extractedTitle
+        }
+    }
+
+    private fun extractDispositionParam(disposition: String, key: String): String? {
+        val idx = disposition.indexOf(key, ignoreCase = true)
+        if (idx < 0) return null
+        return disposition.substring(idx + key.length).substringBefore(";")
     }
 }
