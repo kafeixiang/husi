@@ -36,6 +36,7 @@ require (
 	github.com/sagernet/sing-snell v0.0.0-20261222102955-6be4ed9421fb
 	github.com/sagernet/sing-tun v0.9.7-0.20261228091243-a487cbded42e
 	github.com/sagernet/sing-vmess v0.2.9-0.20261223024356-cfd88b812f47
+	github.com/sagernet/smux v1.5.50-sing-box-mod.1
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	github.com/tailscale/go-winio v0.0.0-20231025203758-c4f33415bf55
@@ -163,7 +164,6 @@ require (
 	github.com/sagernet/sing-tailscale v0.0.0-20261228112447-612e413d9fa9 // indirect
 	github.com/sagernet/sing-usbip v0.0.0-20261221003954-546702904739 // indirect
 	github.com/sagernet/sing-wireguard v0.0.0-20261228091408-f65efc98dbd8 // indirect
-	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
 	github.com/sagernet/ws v0.0.0-20231204124109-acfe8907c854 // indirect
 	github.com/smallstep/pkcs7 v0.1.1 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect

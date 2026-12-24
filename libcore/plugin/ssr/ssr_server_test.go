@@ -101,25 +101,39 @@ func StartSSRMockServer(cfg SSRServerConfig) (*SSRMockServer, error) {
 	if bindAddr == "" {
 		bindAddr = "127.0.0.1:0"
 	}
-	tcpLn, err := net.Listen("tcp", bindAddr)
-	if err != nil {
-		return nil, err
-	}
-	s.tcpLn = tcpLn
-
-	tcpPort := tcpLn.Addr().(*net.TCPAddr).Port
 	var udpIP net.IP
 	if strings.HasPrefix(bindAddr, "0.0.0.0") {
 		udpIP = net.IPv4zero
 	} else {
 		udpIP = net.ParseIP("127.0.0.1")
 	}
-	udpAddr := &net.UDPAddr{IP: udpIP, Port: tcpPort}
-	udpLn, err := net.ListenUDP("udp", udpAddr)
-	if err != nil {
+
+	maxAttempts := 1
+	if strings.HasSuffix(bindAddr, ":0") {
+		maxAttempts = 16
+	}
+	var (
+		tcpLn net.Listener
+		udpLn *net.UDPConn
+	)
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		tcpLn, err = net.Listen("tcp", bindAddr)
+		if err != nil {
+			return nil, err
+		}
+		tcpPort := tcpLn.Addr().(*net.TCPAddr).Port
+		udpAddr := &net.UDPAddr{IP: udpIP, Port: tcpPort}
+		udpLn, err = net.ListenUDP("udp", udpAddr)
+		if err == nil {
+			break
+		}
 		tcpLn.Close()
+		tcpLn = nil
+	}
+	if err != nil {
 		return nil, err
 	}
+	s.tcpLn = tcpLn
 	s.udpLn = udpLn
 
 	s.wg.Add(2)

@@ -8,6 +8,7 @@ import fr.husi.compose.ListPreference
 import fr.husi.compose.MaskedIcon
 import fr.husi.compose.PasswordPreference
 import fr.husi.compose.PreferenceCategory
+import fr.husi.compose.PreferenceType
 import fr.husi.compose.SwitchPreference
 import fr.husi.compose.TextFieldPreference
 import fr.husi.compose.UIntegerTextField
@@ -134,74 +135,84 @@ private fun LazyListScope.ssrBasicSection(
     uiState: SSRUiState,
     viewModel: SSRSettingsViewModel,
 ) {
-    preferenceGroup(key = "name") {
-        TextFieldPreference(
-            value = uiState.name,
-            onValueChange = { viewModel.setName(it) },
-            title = { Text(stringResource(Res.string.profile_name)) },
-            textToValue = { it },
-            icon = {
-                MaskedIcon(
-                    Res.drawable.emoji_symbols,
-                    color = IconMaskColors.IconCyan,
-                )
-            },
-            summary = { Text(contentOrUnset(uiState.name)) },
-            valueToText = { it },
-        )
+    preferenceGroup {
+        item("name", PreferenceType.TEXT_FIELD) {
+            TextFieldPreference(
+                value = uiState.name,
+                onValueChange = { viewModel.setName(it) },
+                title = { Text(stringResource(Res.string.profile_name)) },
+                textToValue = { it },
+                icon = {
+                    MaskedIcon(
+                        Res.drawable.emoji_symbols,
+                        color = IconMaskColors.IconCyan,
+                    )
+                },
+                summary = { Text(contentOrUnset(uiState.name)) },
+                valueToText = { it },
+            )
+        }
     }
 
-    item("category_proxy") {
+    item("category_proxy", PreferenceType.CATEGORY) {
         PreferenceCategory(text = { Text(stringResource(Res.string.proxy_cat)) })
     }
-    preferenceGroup(key = "address") {
-        TextFieldPreference(
-            value = uiState.address,
-            onValueChange = { viewModel.setAddress(it) },
-            title = { Text(stringResource(Res.string.server_address)) },
-            textToValue = { it },
-            icon = {
-                MaskedIcon(Res.drawable.router, color = IconMaskColors.IconCyan)
-            },
-            summary = { Text(contentOrUnset(uiState.address)) },
-            valueToText = { it },
-        )
-        TextFieldPreference(
-            value = uiState.port,
-            onValueChange = { viewModel.setPort(it) },
-            title = { Text(stringResource(Res.string.server_port)) },
-            textToValue = { it.toIntOrNull() ?: 8388 },
-            icon = {
-                MaskedIcon(
-                    Res.drawable.directions_boat,
-                    color = IconMaskColors.IconCyan,
-                )
-            },
-            summary = { Text(uiState.port.toString()) },
-            valueToText = { it.toString() },
-            textField = { state, onOk ->
-                UIntegerTextField(state, onOk, minValue = 1, maxValue = 65535)
-            },
-        )
-        ListPreference(
-            value = uiState.method,
-            values = SSR_ENCRYPTION_METHODS,
-            onValueChange = { viewModel.setMethod(it) },
-            title = { Text(stringResource(Res.string.enc_method)) },
-            icon = {
-                MaskedIcon(
-                    Res.drawable.enhanced_encryption,
-                    color = IconMaskColors.IconLightBlue,
-                )
-            },
-            summary = { Text(contentOrUnset(uiState.method)) },
-            type = ListPreferenceType.DROPDOWN_MENU,
-            valueToText = { AnnotatedString(it) },
-        )
-        PasswordPreference(
-            value = uiState.password,
-            onValueChange = { viewModel.setPassword(it) },
-        )
+    preferenceGroup {
+        item("server_address", PreferenceType.TEXT_FIELD) {
+            TextFieldPreference(
+                value = uiState.address,
+                onValueChange = { viewModel.setAddress(it) },
+                title = { Text(stringResource(Res.string.server_address)) },
+                textToValue = { it },
+                icon = {
+                    MaskedIcon(Res.drawable.router, color = IconMaskColors.IconCyan)
+                },
+                summary = { Text(contentOrUnset(uiState.address)) },
+                valueToText = { it },
+            )
+        }
+        item("server_port", PreferenceType.TEXT_FIELD) {
+            TextFieldPreference(
+                value = uiState.port,
+                onValueChange = { viewModel.setPort(it) },
+                title = { Text(stringResource(Res.string.server_port)) },
+                textToValue = { it.toIntOrNull() ?: 8388 },
+                icon = {
+                    MaskedIcon(
+                        Res.drawable.directions_boat,
+                        color = IconMaskColors.IconCyan,
+                    )
+                },
+                summary = { Text(uiState.port.toString()) },
+                valueToText = { it.toString() },
+                textField = { state, onOk ->
+                    UIntegerTextField(state, onOk, minValue = 1, maxValue = 65535)
+                },
+            )
+        }
+        item("enc_method", PreferenceType.LIST) {
+            ListPreference(
+                value = uiState.method,
+                values = SSR_ENCRYPTION_METHODS,
+                onValueChange = { viewModel.setMethod(it) },
+                title = { Text(stringResource(Res.string.enc_method)) },
+                icon = {
+                    MaskedIcon(
+                        Res.drawable.enhanced_encryption,
+                        color = IconMaskColors.IconLightBlue,
+                    )
+                },
+                summary = { Text(contentOrUnset(uiState.method)) },
+                type = ListPreferenceType.DROPDOWN_MENU,
+                valueToText = { AnnotatedString(it) },
+            )
+        }
+        item("password", PreferenceType.TEXT_FIELD) {
+            PasswordPreference(
+                value = uiState.password,
+                onValueChange = { viewModel.setPassword(it) },
+            )
+        }
     }
 }
 
@@ -209,68 +220,76 @@ private fun LazyListScope.ssrProtocolSection(
     uiState: SSRUiState,
     viewModel: SSRSettingsViewModel,
 ) {
-    item("category_ssr") {
+    item("category_ssr", PreferenceType.CATEGORY) {
         PreferenceCategory(text = { Text(stringResource(Res.string.action_ssr)) })
     }
-    preferenceGroup(key = "ssr") {
-        ListPreference(
-            value = uiState.protocol,
-            values = SSR_PROTOCOLS,
-            onValueChange = { viewModel.setProtocol(it) },
-            title = { Text(stringResource(Res.string.protocol)) },
-            icon = {
-                MaskedIcon(
-                    Res.drawable.type_specimen,
-                    color = IconMaskColors.IconLightGreen,
-                )
-            },
-            summary = { Text(contentOrUnset(uiState.protocol)) },
-            type = ListPreferenceType.DROPDOWN_MENU,
-            valueToText = { AnnotatedString(it) },
-        )
-        TextFieldPreference(
-            value = uiState.protocolParam,
-            onValueChange = { viewModel.setProtocolParam(it) },
-            title = { Text(stringResource(Res.string.protocol_param)) },
-            textToValue = { it },
-            icon = {
-                MaskedIcon(
-                    Res.drawable.settings,
-                    color = IconMaskColors.IconWarmGray,
-                )
-            },
-            summary = { Text(contentOrUnset(uiState.protocolParam)) },
-            valueToText = { it },
-        )
-        ListPreference(
-            value = uiState.obfs,
-            values = SSR_OBFSES,
-            onValueChange = { viewModel.setObfs(it) },
-            title = { Text(stringResource(Res.string.obfs)) },
-            icon = {
-                MaskedIcon(
-                    Res.drawable.type_specimen,
-                    color = IconMaskColors.IconLavender,
-                )
-            },
-            summary = { Text(contentOrUnset(uiState.obfs)) },
-            type = ListPreferenceType.DROPDOWN_MENU,
-            valueToText = { AnnotatedString(it) },
-        )
-        TextFieldPreference(
-            value = uiState.obfsParam,
-            onValueChange = { viewModel.setObfsParam(it) },
-            title = { Text(stringResource(Res.string.obfs_param)) },
-            textToValue = { it },
-            icon = {
-                MaskedIcon(
-                    Res.drawable.settings,
-                    color = IconMaskColors.IconWarmGray,
-                )
-            },
-            summary = { Text(contentOrUnset(uiState.obfsParam)) },
-            valueToText = { it },
-        )
+    preferenceGroup {
+        item("protocol", PreferenceType.LIST) {
+            ListPreference(
+                value = uiState.protocol,
+                values = SSR_PROTOCOLS,
+                onValueChange = { viewModel.setProtocol(it) },
+                title = { Text(stringResource(Res.string.protocol)) },
+                icon = {
+                    MaskedIcon(
+                        Res.drawable.type_specimen,
+                        color = IconMaskColors.IconLightGreen,
+                    )
+                },
+                summary = { Text(contentOrUnset(uiState.protocol)) },
+                type = ListPreferenceType.DROPDOWN_MENU,
+                valueToText = { AnnotatedString(it) },
+            )
+        }
+        item("protocol_param", PreferenceType.TEXT_FIELD) {
+            TextFieldPreference(
+                value = uiState.protocolParam,
+                onValueChange = { viewModel.setProtocolParam(it) },
+                title = { Text(stringResource(Res.string.protocol_param)) },
+                textToValue = { it },
+                icon = {
+                    MaskedIcon(
+                        Res.drawable.settings,
+                        color = IconMaskColors.IconWarmGray,
+                    )
+                },
+                summary = { Text(contentOrUnset(uiState.protocolParam)) },
+                valueToText = { it },
+            )
+        }
+        item("obfs", PreferenceType.LIST) {
+            ListPreference(
+                value = uiState.obfs,
+                values = SSR_OBFSES,
+                onValueChange = { viewModel.setObfs(it) },
+                title = { Text(stringResource(Res.string.obfs)) },
+                icon = {
+                    MaskedIcon(
+                        Res.drawable.type_specimen,
+                        color = IconMaskColors.IconLavender,
+                    )
+                },
+                summary = { Text(contentOrUnset(uiState.obfs)) },
+                type = ListPreferenceType.DROPDOWN_MENU,
+                valueToText = { AnnotatedString(it) },
+            )
+        }
+        item("obfs_param", PreferenceType.TEXT_FIELD) {
+            TextFieldPreference(
+                value = uiState.obfsParam,
+                onValueChange = { viewModel.setObfsParam(it) },
+                title = { Text(stringResource(Res.string.obfs_param)) },
+                textToValue = { it },
+                icon = {
+                    MaskedIcon(
+                        Res.drawable.settings,
+                        color = IconMaskColors.IconWarmGray,
+                    )
+                },
+                summary = { Text(contentOrUnset(uiState.obfsParam)) },
+                valueToText = { it },
+            )
+        }
     }
 }
 
@@ -278,22 +297,24 @@ private fun LazyListScope.ssrExperimentalSection(
     uiState: SSRUiState,
     viewModel: SSRSettingsViewModel,
 ) {
-    item("category_experimental") {
+    item("category_experimental", PreferenceType.CATEGORY) {
         PreferenceCategory(
             text = { Text(stringResource(Res.string.experimental_settings)) },
         )
     }
-    preferenceGroup(key = "udp") {
-        SwitchPreference(
-            value = uiState.udp,
-            onValueChange = { viewModel.setUdp(it) },
-            title = { Text(stringResource(Res.string.udp)) },
-            icon = {
-                MaskedIcon(
-                    Res.drawable.router,
-                    color = IconMaskColors.IconCoral,
-                )
-            },
-        )
+    preferenceGroup {
+        item("udp", PreferenceType.SWITCH) {
+            SwitchPreference(
+                value = uiState.udp,
+                onValueChange = { viewModel.setUdp(it) },
+                title = { Text(stringResource(Res.string.udp)) },
+                icon = {
+                    MaskedIcon(
+                        Res.drawable.router,
+                        color = IconMaskColors.IconCoral,
+                    )
+                },
+            )
+        }
     }
 }
