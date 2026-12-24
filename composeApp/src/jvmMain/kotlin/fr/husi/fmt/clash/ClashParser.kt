@@ -27,7 +27,9 @@ import fr.husi.fmt.v2ray.StandardV2RayBean
 import fr.husi.fmt.v2ray.VLESSBean
 import fr.husi.fmt.v2ray.VMessBean
 import fr.husi.fmt.v2ray.setTLS
+import fr.husi.fmt.wireguard.DEFAULT_WIREGUARD_PORT
 import fr.husi.fmt.wireguard.WireGuardBean
+import fr.husi.fmt.wireguard.WireGuardPeer
 import fr.husi.ktx.Logs
 import fr.husi.ktx.blankAsNull
 import fr.husi.ktx.kxs
@@ -512,10 +514,44 @@ private fun parseWireGuardProxy(
     server: String,
     port: Int,
 ): WireGuardBean = WireGuardBean().apply {
-    applyBasicEndpoint(name, server, port)
+    this.name = name
     this.privateKey = map.getStr("private-key") ?: ""
-    this.publicKey = map.getStr("public-key") ?: ""
-    this.preSharedKey = map.getStr("preshared-key") ?: ""
+    val rawPeers = map["peers"] as? List<*>
+    if (!rawPeers.isNullOrEmpty()) {
+        for (rawPeer in rawPeers) {
+            val peerMap = rawPeer as? Map<*, *> ?: continue
+            @Suppress("UNCHECKED_CAST")
+            val typedPeerMap = peerMap as Map<String, Any?>
+            val peerAddress = typedPeerMap.getFirstStr("server", "address") ?: ""
+            val peerPort = typedPeerMap.getInt("port")?.takeIf { it in 1..65535 }
+                ?: DEFAULT_WIREGUARD_PORT
+            val peerPublicKey = typedPeerMap.getStr("public-key") ?: ""
+            val peerPsk = typedPeerMap.getFirstStr("pre-shared-key", "preshared-key") ?: ""
+            val peerReserved = formatWireGuardReserved(typedPeerMap["reserved"])
+            if (peerAddress.isNotBlank() || peerPublicKey.isNotBlank()) {
+                this.peers.add(
+                    WireGuardPeer(
+                        address = peerAddress,
+                        port = peerPort,
+                        publicKey = peerPublicKey,
+                        preSharedKey = peerPsk,
+                        reserved = peerReserved,
+                    ),
+                )
+            }
+        }
+    }
+    if (this.peers.isEmpty() && server.isNotBlank()) {
+        this.peers.add(
+            WireGuardPeer(
+                address = server,
+                port = port.takeIf { it in 1..65535 } ?: DEFAULT_WIREGUARD_PORT,
+                publicKey = map.getStr("public-key") ?: "",
+                preSharedKey = map.getFirstStr("pre-shared-key", "preshared-key") ?: "",
+                reserved = formatWireGuardReserved(map["reserved"]),
+            ),
+        )
+    }
     val ipVal = map["ip"] ?: map["ip-addresses"] ?: map["addresses"]
     if (ipVal is List<*>) {
         this.localAddress = ipVal.joinToString(",") { it.toString() }
@@ -523,6 +559,12 @@ private fun parseWireGuardProxy(
         this.localAddress = ipVal.toString()
     }
     map.getInt("mtu")?.takeIf { it > 0 }?.let { this.mtu = it }
+}
+
+private fun formatWireGuardReserved(raw: Any?): String = when (raw) {
+    is String -> raw
+    is List<*> -> raw.joinToString(",") { it.toString().trim() }
+    else -> ""
 }
 
 private fun parseSnellProxy(

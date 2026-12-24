@@ -37,6 +37,7 @@ require (
 	github.com/sagernet/sing-snell v0.0.0-20261222102955-6be4ed9421fb
 	github.com/sagernet/sing-tun v0.9.7-0.20261222125858-302c4921e72c
 	github.com/sagernet/sing-vmess v0.2.9-0.20261223024356-cfd88b812f47
+	github.com/sagernet/smux v1.5.50-sing-box-mod.1
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	github.com/tailscale/go-winio v0.0.0-20231025203758-c4f33415bf55
@@ -168,7 +169,6 @@ require (
 	github.com/sagernet/sing-tailscale v0.0.0-20261223011113-90dd15ba6454 // indirect
 	github.com/sagernet/sing-usbip v0.0.0-20261221003954-546702904739 // indirect
 	github.com/sagernet/sing-wireguard v0.0.0-20261222081551-31c33b456d95 // indirect
-	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
 	github.com/sagernet/ws v0.0.0-20231204124109-acfe8907c854 // indirect
 	github.com/smallstep/pkcs7 v0.1.1 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
@@ -182,7 +182,6 @@ require (
 	go.uber.org/zap v1.28.0 // indirect
 	go.uber.org/zap/exp v0.3.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	go4.org/mem v0.0.0-20240501181205-ae6ca9944745 // indirect
 	golang.org/x/exp v0.0.0-20261201173642-769317750722 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/time v0.16.0 // indirect

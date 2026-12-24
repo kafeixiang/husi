@@ -158,6 +158,7 @@ class Room3CompatibilityTest {
                 .addMigrations(
                     SagerDatabase_Migration_27_28,
                     SagerDatabase_Migration_29_30,
+                    SagerDatabase_Migration_30_31,
                 )
                 .setDriver(BundledSQLiteDriver())
                 .build()
@@ -226,6 +227,7 @@ class Room3CompatibilityTest {
                 .addMigrations(
                     SagerDatabase_Migration_27_28,
                     SagerDatabase_Migration_29_30,
+                    SagerDatabase_Migration_30_31,
                 )
                 .setDriver(BundledSQLiteDriver())
                 .build()
@@ -308,6 +310,7 @@ class Room3CompatibilityTest {
                     .addMigrations(
                         SagerDatabase_Migration_27_28,
                         SagerDatabase_Migration_29_30,
+                        SagerDatabase_Migration_30_31,
                     )
                     .setDriver(BundledSQLiteDriver())
                     .build()
@@ -323,6 +326,9 @@ class Room3CompatibilityTest {
         verifyMigration("schemas/fr.husi.database.SagerDatabase/28.json", version = 28, addForkColumnsBeforeOpen = false)
         verifyMigration("schemas/fr.husi.database.SagerDatabase/29.json", version = 29, addForkColumnsBeforeOpen = false)
         verifyMigration("schemas/fr.husi.database.SagerDatabase/29.json", version = 29, addForkColumnsBeforeOpen = true)
+        verifyMigration("schemas/fr.husi.database.SagerDatabase/30.json", version = 30, addForkColumnsBeforeOpen = false)
+        // Legacy fork v30 (based on upstream v29 rules without outboundParameters, plus fork proxy columns)
+        verifyMigration("schemas/fr.husi.database.SagerDatabase/29.json", version = 30, addForkColumnsBeforeOpen = true)
     }
 
     @Test
@@ -401,6 +407,7 @@ class Room3CompatibilityTest {
                 .addMigrations(
                     SagerDatabase_Migration_27_28,
                     SagerDatabase_Migration_29_30,
+                    SagerDatabase_Migration_30_31,
                 )
                 .fallbackToDestructiveMigration(true)
                 .setDriver(BundledSQLiteDriver())

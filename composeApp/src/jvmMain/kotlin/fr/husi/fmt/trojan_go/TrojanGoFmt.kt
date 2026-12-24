@@ -1,7 +1,9 @@
 package fr.husi.fmt.trojan_go
 
-import fr.husi.fmt.SingBoxConstants
-import fr.husi.fmt.SingBoxOptions
+import fr.husi.fmt.singbox.NetworkList
+import fr.husi.fmt.singbox.SingBoxConstants
+import fr.husi.fmt.singbox.SingBoxOptions
+import fr.husi.fmt.singbox.toListable
 import fr.husi.fmt.listable
 import fr.husi.fmt.parseBoxOutbound
 import fr.husi.fmt.parseBoxTLS
@@ -225,7 +227,7 @@ private fun buildTrojanGoTlsOptions(bean: TrojanGoBean): SingBoxOptions.Outbound
             }
         }
         if (bean.alpn.isNotBlank()) {
-            alpn = bean.alpn.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+            alpn = bean.alpn.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toListable()
         }
     }
 
@@ -246,7 +248,7 @@ fun buildSingBoxOutboundTrojanGoBean(bean: TrojanGoBean): SingBoxOptions.Outboun
         server = bean.serverAddress
         server_port = bean.serverPort
         password = bean.password
-        network = bean.network().split(",").toMutableList()
+        network = NetworkList(bean.network().split(",").filter { it.isNotBlank() })
         tls = buildTrojanGoTlsOptions(bean)
 
         if (bean.tcpFastOpen) {

@@ -89,19 +89,21 @@ internal fun PreferenceGroupScope.generalSettingsGroup(
         onAppLanguageChange = onAppLanguageChange,
     )
 
-    val themedTopBarValue by DataStore.themedTopBar.collectAsStateWithLifecycle()
-    SwitchPreference(
-        value = themedTopBarValue,
-        onValueChange = { runOnIoDispatcher { DataStore.themedTopBar.set(it) } },
-        title = { Text(stringResource(Res.string.themed_top_bar)) },
-        icon = {
-            MaskedIcon(
-                Res.drawable.color_lens,
-                color = IconMaskColors.IconLightOrange,
-            )
-        },
-        summary = { Text(stringResource(Res.string.themed_top_bar_summary)) },
-    )
+    item(Key.THEMED_TOP_BAR, PreferenceType.SWITCH) {
+        val themedTopBarValue by DataStore.themedTopBar.collectAsStateWithLifecycle()
+        SwitchPreference(
+            value = themedTopBarValue,
+            onValueChange = { runOnIoDispatcher { DataStore.themedTopBar.set(it) } },
+            title = { Text(stringResource(Res.string.themed_top_bar)) },
+            icon = {
+                MaskedIcon(
+                    Res.drawable.color_lens,
+                    color = IconMaskColors.IconLightOrange,
+                )
+            },
+            summary = { Text(stringResource(Res.string.themed_top_bar_summary)) },
+        )
+    }
 
     fun serviceModeText(mode: String): StringResource = when (mode) {
         Key.MODE_VPN -> Res.string.service_mode_vpn

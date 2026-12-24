@@ -1,7 +1,8 @@
 package fr.husi.fmt.mieru
 
-import fr.husi.fmt.SingBoxConstants
-import fr.husi.fmt.SingBoxOptions
+import fr.husi.fmt.singbox.SingBoxConstants
+import fr.husi.fmt.singbox.SingBoxOptions
+import fr.husi.fmt.singbox.toListable
 import fr.husi.fmt.parseBoxOutbound
 import fr.husi.ktx.JSONMap
 import fr.husi.ktx.blankAsNull
@@ -222,7 +223,7 @@ fun buildSingBoxOutboundMieruBean(bean: MieruBean): SingBoxOptions.Outbound_Mier
         type = SingBoxConstants.TYPE_MIERU
         server = bean.serverAddress
         if (bean.serverPorts.isNotBlank()) {
-            server_ports = bean.serverPorts.listByLineOrComma().toMutableList()
+            server_ports = bean.serverPorts.listByLineOrComma().toListable()
         } else {
             server_port = bean.serverPort
         }

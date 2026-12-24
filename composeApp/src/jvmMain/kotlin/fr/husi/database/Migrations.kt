@@ -127,6 +127,7 @@ private fun buildTlsFragmentSelectExpr(existingColumns: Map<String, String>): St
 private fun buildRuleColumnSpecs(
     existingColumns: Map<String, String>,
     includeResolveRouteOnly: Boolean,
+    includeOutboundParameters: Boolean,
 ): List<RuleColumnSpec> = buildList {
     add(RuleColumnSpec("id", "INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL"))
     add(RuleColumnSpec("name", "TEXT NOT NULL"))
@@ -152,6 +153,15 @@ private fun buildRuleColumnSpecs(
     add(RuleColumnSpec("action", "TEXT NOT NULL DEFAULT ''"))
     add(RuleColumnSpec("dnsOnly", "INTEGER NOT NULL DEFAULT 0"))
     add(RuleColumnSpec("outbound", "INTEGER NOT NULL"))
+    if (includeOutboundParameters) {
+        add(
+            RuleColumnSpec(
+                name = "outboundParameters",
+                definition = "TEXT NOT NULL DEFAULT ''",
+                selectExpr = if ("outboundParameters" in existingColumns) "`outboundParameters`" else "''",
+            ),
+        )
+    }
     add(RuleColumnSpec("overrideAddress", "TEXT NOT NULL DEFAULT ''"))
     add(RuleColumnSpec("overridePort", "INTEGER NOT NULL DEFAULT 0"))
     add(RuleColumnSpec("tlsFragment", "TEXT NOT NULL DEFAULT ''", buildTlsFragmentSelectExpr(existingColumns)))
@@ -181,8 +191,13 @@ private suspend fun rebuildRulesTable(
     connection: SQLiteConnection,
     existingColumns: Map<String, String>,
     includeResolveRouteOnly: Boolean,
+    includeOutboundParameters: Boolean,
 ) {
-    val columns = buildRuleColumnSpecs(existingColumns, includeResolveRouteOnly)
+    val columns = buildRuleColumnSpecs(
+        existingColumns = existingColumns,
+        includeResolveRouteOnly = includeResolveRouteOnly,
+        includeOutboundParameters = includeOutboundParameters,
+    )
     val columnDefs = columns.joinToString(",\n            ") { "`${it.name}` ${it.definition}" }
     val insertCols = columns.joinToString(", ") { "`${it.name}`" }
     val selectExprs = columns.joinToString(",\n            ") { it.selectExpr }
@@ -219,7 +234,12 @@ private suspend fun ensureProxyEntityColumn(
 object SagerDatabase_Migration_27_28 : Migration(27, 28) {
     override suspend fun migrate(connection: SQLiteConnection) {
         val ruleColumns = readTableColumns(connection, "rules")
-        rebuildRulesTable(connection, ruleColumns, includeResolveRouteOnly = false)
+        rebuildRulesTable(
+            connection = connection,
+            existingColumns = ruleColumns,
+            includeResolveRouteOnly = false,
+            includeOutboundParameters = false,
+        )
         val proxyColumns = readTableColumns(connection, "proxy_entities")
         ensureProxyEntityColumn(connection, proxyColumns, COL_SSTP_BEAN)
     }
@@ -240,18 +260,35 @@ private suspend fun ensureForkProxyEntityColumns(connection: SQLiteConnection) {
     }
 }
 
-private suspend fun ensureV30RulesSchema(connection: SQLiteConnection) {
+private suspend fun ensureLatestRulesSchema(connection: SQLiteConnection) {
     val existing = readTableColumns(connection, "rules")
     if (isLegacyRulesSchema(existing)) {
-        rebuildRulesTable(connection, existing, includeResolveRouteOnly = true)
-    } else if ("resolveRouteOnly" !in existing) {
-        connection.execSQL("ALTER TABLE `rules` ADD COLUMN `resolveRouteOnly` INTEGER NOT NULL DEFAULT 0")
+        rebuildRulesTable(
+            connection = connection,
+            existingColumns = existing,
+            includeResolveRouteOnly = true,
+            includeOutboundParameters = true,
+        )
+    } else {
+        if ("resolveRouteOnly" !in existing) {
+            connection.execSQL("ALTER TABLE `rules` ADD COLUMN `resolveRouteOnly` INTEGER NOT NULL DEFAULT 0")
+        }
+        if ("outboundParameters" !in existing) {
+            connection.execSQL("ALTER TABLE `rules` ADD COLUMN `outboundParameters` TEXT NOT NULL DEFAULT ''")
+        }
     }
 }
 
 object SagerDatabase_Migration_29_30 : Migration(29, 30) {
     override suspend fun migrate(connection: SQLiteConnection) {
-        ensureV30RulesSchema(connection)
+        ensureLatestRulesSchema(connection)
+        ensureForkProxyEntityColumns(connection)
+    }
+}
+
+object SagerDatabase_Migration_30_31 : Migration(30, 31) {
+    override suspend fun migrate(connection: SQLiteConnection) {
+        ensureLatestRulesSchema(connection)
         ensureForkProxyEntityColumns(connection)
     }
 }

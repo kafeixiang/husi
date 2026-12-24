@@ -17,6 +17,7 @@ internal actual object SagerDatabaseProvider {
                 SagerDatabase_Migration_6_7,
                 SagerDatabase_Migration_27_28,
                 SagerDatabase_Migration_29_30,
+                SagerDatabase_Migration_30_31,
             )
             .setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(Dispatchers.IO)

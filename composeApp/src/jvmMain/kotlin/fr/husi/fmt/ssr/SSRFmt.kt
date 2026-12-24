@@ -1,7 +1,8 @@
 package fr.husi.fmt.ssr
 
-import fr.husi.fmt.SingBoxConstants
-import fr.husi.fmt.SingBoxOptions
+import fr.husi.fmt.singbox.NetworkList
+import fr.husi.fmt.singbox.SingBoxConstants
+import fr.husi.fmt.singbox.SingBoxOptions
 import fr.husi.fmt.listable
 import fr.husi.fmt.parseBoxOutbound
 import fr.husi.ktx.JSONMap
@@ -120,7 +121,7 @@ fun buildSingBoxOutboundSSRBean(bean: SSRBean): SingBoxOptions.Outbound_SSROptio
         protocol_param = bean.protocolParam
         obfs = bean.obfs
         obfs_param = bean.obfsParam
-        network = bean.network().split(",").toMutableList()
+        network = NetworkList(bean.network().split(",").filter { it.isNotBlank() })
     }
 }
 

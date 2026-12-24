@@ -1606,6 +1606,34 @@ object SingBoxOptions {
 
     }
 
+    @KxsSerializable
+    open class TrojanGoShadowsocksOptions : SingBoxOption() {
+
+        @JvmField
+        var enabled: Boolean? = null
+
+        @JvmField
+        var method: String? = null
+
+        @JvmField
+        var password: String? = null
+
+    }
+
+    @KxsSerializable
+    open class TrojanGoMuxOptions : SingBoxOption() {
+
+        @JvmField
+        var enabled: Boolean? = null
+
+        @JvmField
+        var concurrency: Int? = null
+
+        @JvmField
+        var idle_timeout: Int? = null
+
+    }
+
     @KeepGeneratedSerializer
     @KxsSerializable(with = DomainResolveOptionsSerializer::class)
     open class DomainResolveOptions : SingBoxOption() {
@@ -4968,6 +4996,110 @@ object SingBoxOptions {
     }
 
     @KxsSerializable
+    open class Outbound_MieruOptions : Outbound() {
+
+        // Generate note: nested type DialerOptions
+        @JvmField
+        var detour: OutboundReference? = null
+
+        // Generate note: nested type AbstractDialerOptions
+        @JvmField
+        var bind_interface: String? = null
+
+        @JvmField
+        var inet4_bind_address: String? = null
+
+        @JvmField
+        var inet6_bind_address: String? = null
+
+        @JvmField
+        var bind_address_no_port: Boolean? = null
+
+        @JvmField
+        var protect_path: String? = null
+
+        @JvmField
+        var routing_mark: FwMark? = null
+
+        @JvmField
+        var reuse_addr: Boolean? = null
+
+        @JvmField
+        var netns: String? = null
+
+        @JvmField
+        var connect_timeout: String? = null
+
+        @JvmField
+        var tcp_fast_open: Boolean? = null
+
+        @JvmField
+        var tcp_multi_path: Boolean? = null
+
+        @JvmField
+        var disable_tcp_keep_alive: Boolean? = null
+
+        @JvmField
+        var tcp_keep_alive: String? = null
+
+        @JvmField
+        var tcp_keep_alive_interval: String? = null
+
+        @JvmField
+        var udp_fragment: Boolean? = null
+
+        @JvmField
+        var domain_resolver: DomainResolveOptions? = null
+
+        @JvmField
+        var network_strategy: String? = null
+
+        @JvmField
+        var network_type: Listable<String>? = null
+
+        @JvmField
+        var fallback_network_type: Listable<String>? = null
+
+        @JvmField
+        var fallback_delay: String? = null
+
+        @JvmField
+        var domain_strategy: String? = null
+
+        // Generate note: nested type ServerOptions
+        @JvmField
+        var server: String? = null
+
+        @JvmField
+        var server_port: Int? = null
+
+        @JvmField
+        var server_ports: Listable<String>? = null
+
+        @JvmField
+        var transport: String? = null
+
+        @JvmField
+        var username: String? = null
+
+        @JvmField
+        var password: String? = null
+
+        @JvmField
+        var multiplexing: String? = null
+
+        @JvmField
+        var traffic_pattern: String? = null
+
+        @JvmField
+        var handshake_mode: String? = null
+
+        @JvmField
+        var mtu: Int? = null
+
+    }
+
+    @KxsSerializable
     open class Outbound_TailcatOptions : Outbound() {
 
         @JvmField
@@ -5079,6 +5211,209 @@ object SingBoxOptions {
 
         @JvmField
         var iproute2_rule_index: Int? = null
+
+    }
+
+    @KxsSerializable
+    open class Outbound_SSROptions : Outbound() {
+
+        // Generate note: nested type DialerOptions
+        @JvmField
+        var detour: OutboundReference? = null
+
+        // Generate note: nested type AbstractDialerOptions
+        @JvmField
+        var bind_interface: String? = null
+
+        @JvmField
+        var inet4_bind_address: String? = null
+
+        @JvmField
+        var inet6_bind_address: String? = null
+
+        @JvmField
+        var bind_address_no_port: Boolean? = null
+
+        @JvmField
+        var protect_path: String? = null
+
+        @JvmField
+        var routing_mark: FwMark? = null
+
+        @JvmField
+        var reuse_addr: Boolean? = null
+
+        @JvmField
+        var netns: String? = null
+
+        @JvmField
+        var connect_timeout: String? = null
+
+        @JvmField
+        var tcp_fast_open: Boolean? = null
+
+        @JvmField
+        var tcp_multi_path: Boolean? = null
+
+        @JvmField
+        var disable_tcp_keep_alive: Boolean? = null
+
+        @JvmField
+        var tcp_keep_alive: String? = null
+
+        @JvmField
+        var tcp_keep_alive_interval: String? = null
+
+        @JvmField
+        var udp_fragment: Boolean? = null
+
+        @JvmField
+        var domain_resolver: DomainResolveOptions? = null
+
+        @JvmField
+        var network_strategy: String? = null
+
+        @JvmField
+        var network_type: Listable<String>? = null
+
+        @JvmField
+        var fallback_network_type: Listable<String>? = null
+
+        @JvmField
+        var fallback_delay: String? = null
+
+        @JvmField
+        var domain_strategy: String? = null
+
+        // Generate note: nested type ServerOptions
+        @JvmField
+        var server: String? = null
+
+        @JvmField
+        var server_port: Int? = null
+
+        @JvmField
+        var method: String? = null
+
+        @JvmField
+        var password: String? = null
+
+        @JvmField
+        var protocol: String? = null
+
+        @JvmField
+        var protocol_param: String? = null
+
+        @JvmField
+        var obfs: String? = null
+
+        @JvmField
+        var obfs_param: String? = null
+
+        @JvmField
+        var network: NetworkList? = null
+
+    }
+
+    @KxsSerializable
+    open class Outbound_TrojanGoOptions : Outbound() {
+
+        // Generate note: nested type DialerOptions
+        @JvmField
+        var detour: OutboundReference? = null
+
+        // Generate note: nested type AbstractDialerOptions
+        @JvmField
+        var bind_interface: String? = null
+
+        @JvmField
+        var inet4_bind_address: String? = null
+
+        @JvmField
+        var inet6_bind_address: String? = null
+
+        @JvmField
+        var bind_address_no_port: Boolean? = null
+
+        @JvmField
+        var protect_path: String? = null
+
+        @JvmField
+        var routing_mark: FwMark? = null
+
+        @JvmField
+        var reuse_addr: Boolean? = null
+
+        @JvmField
+        var netns: String? = null
+
+        @JvmField
+        var connect_timeout: String? = null
+
+        @JvmField
+        var tcp_fast_open: Boolean? = null
+
+        @JvmField
+        var tcp_multi_path: Boolean? = null
+
+        @JvmField
+        var disable_tcp_keep_alive: Boolean? = null
+
+        @JvmField
+        var tcp_keep_alive: String? = null
+
+        @JvmField
+        var tcp_keep_alive_interval: String? = null
+
+        @JvmField
+        var udp_fragment: Boolean? = null
+
+        @JvmField
+        var domain_resolver: DomainResolveOptions? = null
+
+        @JvmField
+        var network_strategy: String? = null
+
+        @JvmField
+        var network_type: Listable<String>? = null
+
+        @JvmField
+        var fallback_network_type: Listable<String>? = null
+
+        @JvmField
+        var fallback_delay: String? = null
+
+        @JvmField
+        var domain_strategy: String? = null
+
+        // Generate note: nested type ServerOptions
+        @JvmField
+        var server: String? = null
+
+        @JvmField
+        var server_port: Int? = null
+
+        @JvmField
+        var password: String? = null
+
+        @JvmField
+        var network: NetworkList? = null
+
+        // Generate note: nested type OutboundTLSOptionsContainer
+        @JvmField
+        var tls: OutboundTLSOptions? = null
+
+        @JvmField
+        var transport: JsonElement? = null
+
+        @JvmField
+        var shadowsocks: TrojanGoShadowsocksOptions? = null
+
+        @JvmField
+        var mux: TrojanGoMuxOptions? = null
+
+        @JvmField
+        var plugin: String? = null
 
     }
 
@@ -6954,21 +7289,6 @@ object SingBoxOptions {
         @JvmField
         var accept_search_domain: Boolean? = null
 
-    }
-
-    @KxsSerializable
-    open class Outbound_MieruOptions : Outbound() {
-        @JvmField var server: String? = null
-        @JvmField var server_port: Int? = null
-        @JvmField var server_ports: MutableList<String>? = null
-        @JvmField var transport: String? = null
-        @JvmField var username: String? = null
-        @JvmField var password: String? = null
-        @JvmField var multiplexing: String? = null
-        @JvmField var traffic_pattern: String? = null
-        @JvmField var handshake_mode: String? = null
-        @JvmField var mtu: Int? = null
-        @JvmField var detour: String? = null
     }
 
 }
