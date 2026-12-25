@@ -173,7 +173,8 @@ fun parseClashProxy(map: Map<String, Any?>): AbstractBean? {
         "trojan" -> {
             val isTrojanGoPlugin = map.getStr("plugin") == "trojan-go" ||
                 map.getMap("trojan-go-opts") != null ||
-                map.getMap("shadowsocks") != null
+                map.getMap("shadowsocks") != null ||
+                map.getMap("ss-opts")?.getBool("enabled") == true
             if (isTrojanGoPlugin) {
                 parseTrojanGoProxy(map, name, server, port)
             } else {
@@ -393,7 +394,7 @@ private fun parseTrojanGoProxy(
         this.type = "original"
     }
 
-    val ssMap = map.getMap("shadowsocks")
+    val ssMap = map.getMap("shadowsocks") ?: map.getMap("ss-opts")
     if (ssMap != null && ssMap.getBool("enabled") != false) {
         this.ssMethod = ssMap.getStr("method") ?: "aes-128-gcm"
         this.ssPassword = ssMap.getStr("password") ?: ""
@@ -418,10 +419,13 @@ private fun parseTrojanGoProxy(
     val muxMap = map.getMap("mux")
     if (muxMap != null && muxMap.getBool("enabled") != false) {
         this.mux = true
-        this.muxConcurrency = muxMap.getInt("concurrency") ?: 8
+        this.muxConcurrency = muxMap.getInt("concurrency") ?: muxMap.getInt("mux-concurrency") ?: 8
     } else if (tgOpts?.getBool("mux") == true || map.getBool("mux") == true) {
         this.mux = true
-        this.muxConcurrency = tgOpts?.getInt("concurrency") ?: 8
+        this.muxConcurrency = tgOpts?.getInt("concurrency")
+            ?: tgOpts?.getInt("mux-concurrency")
+            ?: map.getInt("mux-concurrency")
+            ?: 8
     }
 }
 

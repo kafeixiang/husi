@@ -12,10 +12,12 @@ import fr.husi.fmt.socks.SOCKSBean
 import fr.husi.fmt.ssh.SSHBean
 import fr.husi.fmt.ssr.SSRBean
 import fr.husi.fmt.trojan.TrojanBean
+import fr.husi.fmt.trojan_go.TrojanGoBean
 import fr.husi.fmt.trusttunnel.TrustTunnelBean
 import fr.husi.fmt.tuic.TuicBean
 import fr.husi.fmt.v2ray.VLESSBean
 import fr.husi.fmt.v2ray.VMessBean
+import fr.husi.fmt.wireguard.WireGuardBean
 import fr.husi.group.RawUpdater
 import fr.husi.ktx.b64EncodeOneLine
 import kotlinx.coroutines.runBlocking
@@ -667,5 +669,96 @@ class ClashParserTest {
         assertEquals("www.apple.com", hy2.sni)
         assertTrue(hy2.allowInsecure)
         assertEquals("UcJYcAQaiGjNCAeJOhbevdcfAN2uPSsSFwRfY4dTsJA=", hy2.certPublicKeySha256)
+    }
+
+    @Test
+    fun `parseClashConfig parses Trojan-Go ss-opts and mux-concurrency`() {
+        val yaml = """
+            proxies:
+              - name: "TrojanGo-SS-Opts"
+                type: trojan
+                server: 192.168.1.3
+                port: 25302
+                password: "tg_ws1_pass"
+                sni: "trojango.test.local"
+                skip-cert-verify: true
+                udp: true
+                network: ws
+                ws-opts:
+                  path: "/tgws"
+                  headers:
+                    Host: "ws1.tg.local"
+                ss-opts:
+                  enabled: true
+                  method: aes-128-gcm
+                  password: "tg_ss_pass1"
+                trojan-go-opts:
+                  mux: true
+                  mux-concurrency: 12
+        """.trimIndent()
+
+        val proxies = assertNotNull(parseClashConfig(yaml))
+        assertEquals(1, proxies.size)
+        val tg = assertIs<TrojanGoBean>(proxies[0])
+        assertEquals("TrojanGo-SS-Opts", tg.name)
+        assertEquals("ws", tg.type)
+        assertEquals("/tgws", tg.path)
+        assertEquals("ws1.tg.local", tg.host)
+        assertEquals("aes-128-gcm", tg.ssMethod)
+        assertEquals("tg_ss_pass1", tg.ssPassword)
+        assertEquals("ss;aes-128-gcm:tg_ss_pass1", tg.encryption)
+        assertTrue(tg.mux)
+        assertEquals(12, tg.muxConcurrency)
+    }
+
+    @Test
+    fun `parseClashConfig parses WireGuard single and multi peers`() {
+        val yaml = """
+            proxies:
+              - name: "WG-Single"
+                type: wireguard
+                server: 198.51.100.1
+                port: 51820
+                ip: 10.0.0.2/32
+                private-key: "priv1"
+                public-key: "pub1"
+                preshared-key: "psk1"
+                reserved: [1, 2, 3]
+                mtu: 1400
+              - name: "WG-Multi"
+                type: wireguard
+                ip: 10.0.0.3/32
+                private-key: "priv2"
+                peers:
+                  - server: 198.51.100.2
+                    port: 51821
+                    public-key: "pub2a"
+                    pre-shared-key: "psk2a"
+                  - server: 198.51.100.3
+                    port: 51822
+                    public-key: "pub2b"
+        """.trimIndent()
+
+        val proxies = assertNotNull(parseClashConfig(yaml))
+        assertEquals(2, proxies.size)
+
+        val single = assertIs<WireGuardBean>(proxies[0])
+        assertEquals(1, single.peers.size)
+        assertEquals("198.51.100.1", single.peers[0].address)
+        assertEquals(51820, single.peers[0].port)
+        assertEquals("pub1", single.peers[0].publicKey)
+        assertEquals("psk1", single.peers[0].preSharedKey)
+        assertEquals("1,2,3", single.peers[0].reserved)
+        assertEquals(1400, single.mtu)
+
+        val multi = assertIs<WireGuardBean>(proxies[1])
+        assertEquals(2, multi.peers.size)
+        assertEquals("198.51.100.2", multi.peers[0].address)
+        assertEquals(51821, multi.peers[0].port)
+        assertEquals("pub2a", multi.peers[0].publicKey)
+        assertEquals("psk2a", multi.peers[0].preSharedKey)
+        assertEquals("198.51.100.3", multi.peers[1].address)
+        assertEquals(51822, multi.peers[1].port)
+        assertEquals("pub2b", multi.peers[1].publicKey)
     }
 }
