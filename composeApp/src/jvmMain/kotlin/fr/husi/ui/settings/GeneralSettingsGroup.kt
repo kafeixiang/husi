@@ -89,7 +89,7 @@ internal fun PreferenceGroupScope.generalSettingsGroup(
         onAppLanguageChange = onAppLanguageChange,
     )
 
-    item(Key.THEMED_TOP_BAR, PreferenceType.SWITCH) {
+    item(DataStore.themedTopBar.key, PreferenceType.SWITCH) {
         val themedTopBarValue by DataStore.themedTopBar.collectAsStateWithLifecycle()
         SwitchPreference(
             value = themedTopBarValue,

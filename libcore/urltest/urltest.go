@@ -27,7 +27,6 @@ import (
 	"github.com/sagernet/sing/service"
 
 	"github.com/xchacha20-poly1305/husi/libcore/v2/pb/husi/v1"
-	"github.com/xchacha20-poly1305/sing-mieru"
 	"github.com/xchacha20-poly1305/sing-trusttunnel"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -159,7 +158,6 @@ func contextWithKeepSession(ctx context.Context) context.Context {
 	ctx = qtls.ContextWithKeepSession(ctx)
 	ctx = snell.ContextWithKeepSession(ctx)
 	ctx = trusttunnel.ContextWithKeepSession(ctx)
-	ctx = mieru.ContextWithKeepSession(ctx)
 	return ctx
 }
 

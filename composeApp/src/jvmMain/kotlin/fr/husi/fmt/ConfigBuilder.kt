@@ -34,8 +34,6 @@ import fr.husi.fmt.internal.buildSingBoxOutboundProxySetBean
 import fr.husi.fmt.internal.resolveMemberReferences
 import fr.husi.fmt.juicity.JuicityBean
 import fr.husi.fmt.juicity.buildSingBoxOutboundJuicityBean
-import fr.husi.fmt.mieru.MieruBean
-import fr.husi.fmt.mieru.buildSingBoxOutboundMieruBean
 import fr.husi.fmt.masque.MASQUEBean
 import fr.husi.fmt.masque.buildSingBoxEndpointMASQUEBean
 import fr.husi.fmt.mieru.MieruBean
@@ -1072,8 +1070,6 @@ suspend fun buildConfig(
                         is MieruBean -> buildSingBoxOutboundMieruBean(bean).asKxsMap()
 
                         is JuicityBean -> buildSingBoxOutboundJuicityBean(bean).asKxsMap()
-
-                        is MieruBean -> buildSingBoxOutboundMieruBean(bean).asKxsMap()
 
                         is NaiveBean -> buildSingBoxOutboundNaiveBean(bean).asKxsMap()
 

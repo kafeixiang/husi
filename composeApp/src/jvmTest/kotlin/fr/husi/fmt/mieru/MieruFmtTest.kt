@@ -52,13 +52,16 @@ class MieruFmtTest {
     @Test
     fun `ambiguous or invalid bindings cannot silently become TCP`() {
         for (binding in listOf(
-            "?port=1&port=2", "?port=1-2", "?port=0", "?port=65536",
+            "?port=1&port=2", "?port=0", "?port=65536", "?port=20-10",
             ":123?port=456", "?protocol=TCP&protocol=UDP", "?protocol=other",
         )) {
             assertFailsWith<IllegalArgumentException>(binding) {
                 parseMieru("mierus://user:pass@example.com$binding")
             }
         }
+        val ranged = parseMieru("mierus://user:pass@example.com?port=1-2&protocol=UDP")
+        assertEquals("1-2", ranged.serverPorts)
+        assertEquals("UDP", ranged.protocol)
     }
 
     @Test

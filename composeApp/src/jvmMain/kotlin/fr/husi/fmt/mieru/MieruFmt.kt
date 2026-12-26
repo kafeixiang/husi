@@ -115,27 +115,64 @@ private fun Url.firstQueryParameterNotBlank(vararg keys: String): String? {
 private fun Any.toCommaSeparatedString(): String =
     (this as? List<*>)?.joinToString(",") ?: toString()
 
+private fun validateMieruPortToken(token: String) {
+    val trimmed = token.trim()
+    require(trimmed.isNotEmpty()) { "mieru port is empty" }
+    if ('-' in trimmed) {
+        val parts = trimmed.split('-')
+        require(parts.size == 2) { "invalid mieru port range: $trimmed" }
+        val start = parts[0].toIntOrNull()
+        val end = parts[1].toIntOrNull()
+        require(start != null && end != null && start in 1..65535 && end in 1..65535 && start <= end) {
+            "invalid mieru port range: $trimmed"
+        }
+    } else {
+        val port = trimmed.toIntOrNull()
+        require(port != null && port in 1..65535) { "invalid mieru port: $trimmed" }
+    }
+}
+
 fun parseMieru(link: String): MieruBean = MieruBean().apply {
     val url = Url.parse(link)
     serverAddress = url.host.orEmpty()
-    serverPort = url.port?.toIntOrNull() ?: defaultPort
+    val urlPortRaw = url.port?.takeIf { it.isNotBlank() }
+    val urlPortNum = urlPortRaw?.let { raw ->
+        raw.toIntOrNull()?.takeIf { it in 1..65535 }
+            ?: throw IllegalArgumentException("invalid mieru url port: $raw")
+    }
+    serverPort = urlPortNum ?: defaultPort
     username = url.username.orEmpty()
     password = url.password.orEmpty()
 
-    val portParam = url.firstQueryParameterNotBlank(
-        "port", "server_ports", "server-ports", "port_range", "port-range",
-    )
+    val explicitPortParams = url.queryParameterValues("port").filter { it.isNotBlank() }
+    require(explicitPortParams.size <= 1) { "multiple mieru port parameters are not supported" }
+
+    val portParam = explicitPortParams.firstOrNull()
+        ?: url.firstQueryParameterNotBlank("server_ports", "server-ports", "port_range", "port-range")
     if (!portParam.isNullOrBlank()) {
+        for (token in portParam.listByLineOrComma()) {
+            validateMieruPortToken(token)
+        }
         val singlePort = portParam.takeUnless { '-' in it || ',' in it }?.toIntOrNull()
-        if (singlePort != null && (url.port.isNullOrBlank() || serverPort == defaultPort || serverPort == 0)) {
+        if (singlePort != null) {
+            if (urlPortNum != null && urlPortNum != singlePort) {
+                throw IllegalArgumentException("conflicting mieru port: $urlPortNum vs $singlePort")
+            }
             serverPort = singlePort
         } else {
             serverPorts = portParam
         }
     }
 
-    protocol = url.firstQueryParameterNotBlank("transport", "protocol")?.uppercase()
-        ?: MieruBean.PROTOCOL_TCP
+    val protocolParams = (url.queryParameterValues("transport") + url.queryParameterValues("protocol"))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+    require(protocolParams.size <= 1) { "multiple mieru protocol parameters are not supported" }
+    val resolvedProtocol = protocolParams.firstOrNull()?.uppercase() ?: MieruBean.PROTOCOL_TCP
+    require(resolvedProtocol == MieruBean.PROTOCOL_TCP || resolvedProtocol == MieruBean.PROTOCOL_UDP) {
+        "unsupported mieru protocol: $resolvedProtocol"
+    }
+    protocol = resolvedProtocol
 
     serverMuxNumber = url.queryParameterNotBlank("multiplexing")
         ?.let(::parseMieruMux) ?: MieruBean.MUX_DEFAULT

@@ -196,7 +196,6 @@ var outboundList = []any{
 	option.NaiveOutboundOptions{},
 	pluginoption.TrustTunnelOutboundOptions{},
 	option.SnellOutboundOptions{},
-	pluginoption.MieruOutboundOptions{},
 	option.TailcatOutboundOptions{},
 	option.BridgeOutboundOptions{},
 	pluginoption.SSROutboundOptions{},
