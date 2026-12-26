@@ -6,10 +6,10 @@ import (
 )
 
 const (
-	RelayBufferSize     = 2048
-	UDPBufferSize       = 2048
-	packetBufferSize    = 64 * 1024
-	maxPooledBufferCap  = 64 * 1024
+	RelayBufferSize    = 2048
+	UDPBufferSize      = 2048
+	packetBufferSize   = 64 * 1024
+	maxPooledBufferCap = 64 * 1024
 )
 
 var (

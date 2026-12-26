@@ -68,9 +68,8 @@ func (c *httpConn) Read(b []byte) (int, error) {
 		if n > 0 {
 			headerBuf.Write(tmp[:n])
 			raw := headerBuf.Bytes()
-			if pos := bytes.Index(raw, httpHeaderEnd); pos != -1 {
+			if _, payload, found := bytes.Cut(raw, httpHeaderEnd); found {
 				c.hasRecvHeader = true
-				payload := raw[pos+len(httpHeaderEnd):]
 				if len(payload) == 0 {
 					if err != nil {
 						return 0, err

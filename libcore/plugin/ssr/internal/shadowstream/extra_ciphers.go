@@ -23,17 +23,32 @@ import (
 
 type cfb8Stream struct{ cipher.Block }
 
-func (b *cfb8Stream) IVSize() int                       { return b.BlockSize() }
-func (b *cfb8Stream) Encrypter(iv []byte) cipher.Stream { return mode.NewCFB8Encrypter(b.Block, iv) }
-func (b *cfb8Stream) Decrypter(iv []byte) cipher.Stream { return mode.NewCFB8Decrypter(b.Block, iv) }
+func (b *cfb8Stream) IVSize() int {
+	return b.BlockSize()
+}
+
+func (b *cfb8Stream) Encrypter(iv []byte) cipher.Stream {
+	return mode.NewCFB8Encrypter(b.Block, iv)
+}
+
+func (b *cfb8Stream) Decrypter(iv []byte) cipher.Stream {
+	return mode.NewCFB8Decrypter(b.Block, iv)
+}
 
 type ofbStream struct{ cipher.Block }
 
-func (b *ofbStream) IVSize() int { return b.BlockSize() }
+func (b *ofbStream) IVSize() int {
+	return b.BlockSize()
+}
 
 //nolint:staticcheck
-func (b *ofbStream) Encrypter(iv []byte) cipher.Stream { return cipher.NewOFB(b.Block, iv) }
-func (b *ofbStream) Decrypter(iv []byte) cipher.Stream { return b.Encrypter(iv) }
+func (b *ofbStream) Encrypter(iv []byte) cipher.Stream {
+	return cipher.NewOFB(b.Block, iv)
+}
+
+func (b *ofbStream) Decrypter(iv []byte) cipher.Stream {
+	return b.Encrypter(iv)
+}
 
 type streamFactoryCipher struct {
 	ivLen   int
