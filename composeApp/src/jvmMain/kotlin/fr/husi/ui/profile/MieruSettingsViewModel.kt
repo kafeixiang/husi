@@ -6,7 +6,6 @@ import fr.husi.fmt.mieru.MieruBean
 import fr.husi.ktx.applyDefaultValues
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 @Immutable
@@ -27,13 +26,13 @@ internal data class MieruUiState(
 
 @Stable
 internal class MieruSettingsViewModel : ProfileEditorViewModel<MieruBean>() {
-    private val _uiState = MutableStateFlow(MieruUiState())
-    override val uiState: StateFlow<MieruUiState> = _uiState.asStateFlow()
+    override val uiState: StateFlow<MieruUiState>
+        field = MutableStateFlow(MieruUiState())
 
     override fun createBean(): MieruBean = MieruBean().applyDefaultValues()
 
     override suspend fun MieruBean.writeToUiState() {
-        _uiState.update {
+        uiState.update {
             it.copy(
                 customConfig = customConfigJson,
                 customOutbound = customOutboundJson,
@@ -54,7 +53,7 @@ internal class MieruSettingsViewModel : ProfileEditorViewModel<MieruBean>() {
     }
 
     override fun MieruBean.loadFromUiState() {
-        val state = _uiState.value
+        val state = uiState.value
         customConfigJson = state.customConfig
         customOutboundJson = state.customOutbound
         name = state.name
@@ -76,17 +75,17 @@ internal class MieruSettingsViewModel : ProfileEditorViewModel<MieruBean>() {
         handshakeMode = state.handshakeMode
     }
 
-    override fun setCustomConfig(config: String) = _uiState.update { it.copy(customConfig = config) }
-    override fun setCustomOutbound(outbound: String) = _uiState.update { it.copy(customOutbound = outbound) }
+    override fun setCustomConfig(config: String) = uiState.update { it.copy(customConfig = config) }
+    override fun setCustomOutbound(outbound: String) = uiState.update { it.copy(customOutbound = outbound) }
 
-    fun setName(name: String) = _uiState.update { it.copy(name = name) }
-    fun setAddress(address: String) = _uiState.update { it.copy(address = address) }
-    fun setPorts(ports: String) = _uiState.update { it.copy(ports = ports) }
-    fun setProtocol(protocol: String) = _uiState.update { it.copy(protocol = protocol) }
-    fun setUsername(username: String) = _uiState.update { it.copy(username = username) }
-    fun setPassword(password: String) = _uiState.update { it.copy(password = password) }
-    fun setMtu(mtu: Int) = _uiState.update { it.copy(mtu = mtu) }
-    fun setMuxNumber(muxNumber: Int) = _uiState.update { it.copy(muxNumber = muxNumber) }
-    fun setTrafficPattern(trafficPattern: String) = _uiState.update { it.copy(trafficPattern = trafficPattern) }
-    fun setHandshakeMode(mode: Int) = _uiState.update { it.copy(handshakeMode = mode) }
+    fun setName(name: String) = uiState.update { it.copy(name = name) }
+    fun setAddress(address: String) = uiState.update { it.copy(address = address) }
+    fun setPorts(ports: String) = uiState.update { it.copy(ports = ports) }
+    fun setProtocol(protocol: String) = uiState.update { it.copy(protocol = protocol) }
+    fun setUsername(username: String) = uiState.update { it.copy(username = username) }
+    fun setPassword(password: String) = uiState.update { it.copy(password = password) }
+    fun setMtu(mtu: Int) = uiState.update { it.copy(mtu = mtu) }
+    fun setMuxNumber(muxNumber: Int) = uiState.update { it.copy(muxNumber = muxNumber) }
+    fun setTrafficPattern(trafficPattern: String) = uiState.update { it.copy(trafficPattern = trafficPattern) }
+    fun setHandshakeMode(mode: Int) = uiState.update { it.copy(handshakeMode = mode) }
 }

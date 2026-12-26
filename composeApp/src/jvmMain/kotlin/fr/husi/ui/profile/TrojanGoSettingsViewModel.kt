@@ -6,7 +6,7 @@ import fr.husi.fmt.trojan_go.TrojanGoBean
 import fr.husi.fmt.trojan_go.formatTrojanGoShadowsocksEncryption
 import fr.husi.ktx.applyDefaultValues
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
 @Immutable
@@ -38,11 +38,11 @@ internal data class TrojanGoUiState(
 internal class TrojanGoSettingsViewModel : ProfileEditorViewModel<TrojanGoBean>() {
     override fun createBean() = TrojanGoBean().applyDefaultValues()
 
-    private val _uiState = MutableStateFlow(TrojanGoUiState())
-    override val uiState = _uiState.asStateFlow()
+    override val uiState: StateFlow<TrojanGoUiState>
+        field = MutableStateFlow(TrojanGoUiState())
 
     override suspend fun TrojanGoBean.writeToUiState() {
-        _uiState.update {
+        uiState.update {
             it.copy(
                 customConfig = customConfigJson,
                 customOutbound = customOutboundJson,
@@ -70,7 +70,7 @@ internal class TrojanGoSettingsViewModel : ProfileEditorViewModel<TrojanGoBean>(
     }
 
     override fun TrojanGoBean.loadFromUiState() {
-        val state = _uiState.value
+        val state = uiState.value
         customConfigJson = state.customConfig
         customOutboundJson = state.customOutbound
         name = state.name
@@ -98,26 +98,26 @@ internal class TrojanGoSettingsViewModel : ProfileEditorViewModel<TrojanGoBean>(
         tcpFastOpen = state.tcpFastOpen
     }
 
-    override fun setCustomConfig(config: String) = _uiState.update { it.copy(customConfig = config) }
-    override fun setCustomOutbound(outbound: String) = _uiState.update { it.copy(customOutbound = outbound) }
+    override fun setCustomConfig(config: String) = uiState.update { it.copy(customConfig = config) }
+    override fun setCustomOutbound(outbound: String) = uiState.update { it.copy(customOutbound = outbound) }
 
-    fun setName(name: String) = _uiState.update { it.copy(name = name) }
-    fun setAddress(address: String) = _uiState.update { it.copy(address = address) }
-    fun setPort(port: Int) = _uiState.update { it.copy(port = port) }
-    fun setPassword(password: String) = _uiState.update { it.copy(password = password) }
-    fun setSni(sni: String) = _uiState.update { it.copy(sni = sni) }
-    fun setType(type: String) = _uiState.update { it.copy(type = type) }
-    fun setHost(host: String) = _uiState.update { it.copy(host = host) }
-    fun setPath(path: String) = _uiState.update { it.copy(path = path) }
-    fun setEncryption(encryption: String) = _uiState.update { it.copy(encryption = encryption) }
-    fun setSSMethod(method: String) = _uiState.update { it.copy(ssMethod = method) }
-    fun setSSPassword(password: String) = _uiState.update { it.copy(ssPassword = password) }
-    fun setPlugin(plugin: String) = _uiState.update { it.copy(plugin = plugin) }
-    fun setMux(mux: Boolean) = _uiState.update { it.copy(mux = mux) }
-    fun setMuxConcurrency(concurrency: Int) = _uiState.update { it.copy(muxConcurrency = concurrency) }
-    fun setAllowInsecure(allowInsecure: Boolean) = _uiState.update { it.copy(allowInsecure = allowInsecure) }
-    fun setUdp(udp: Boolean) = _uiState.update { it.copy(udp = udp) }
-    fun setFingerprint(fingerprint: String) = _uiState.update { it.copy(fingerprint = fingerprint) }
-    fun setAlpn(alpn: String) = _uiState.update { it.copy(alpn = alpn) }
-    fun setTcpFastOpen(tcpFastOpen: Boolean) = _uiState.update { it.copy(tcpFastOpen = tcpFastOpen) }
+    fun setName(name: String) = uiState.update { it.copy(name = name) }
+    fun setAddress(address: String) = uiState.update { it.copy(address = address) }
+    fun setPort(port: Int) = uiState.update { it.copy(port = port) }
+    fun setPassword(password: String) = uiState.update { it.copy(password = password) }
+    fun setSni(sni: String) = uiState.update { it.copy(sni = sni) }
+    fun setType(type: String) = uiState.update { it.copy(type = type) }
+    fun setHost(host: String) = uiState.update { it.copy(host = host) }
+    fun setPath(path: String) = uiState.update { it.copy(path = path) }
+    fun setEncryption(encryption: String) = uiState.update { it.copy(encryption = encryption) }
+    fun setSSMethod(method: String) = uiState.update { it.copy(ssMethod = method) }
+    fun setSSPassword(password: String) = uiState.update { it.copy(ssPassword = password) }
+    fun setPlugin(plugin: String) = uiState.update { it.copy(plugin = plugin) }
+    fun setMux(mux: Boolean) = uiState.update { it.copy(mux = mux) }
+    fun setMuxConcurrency(concurrency: Int) = uiState.update { it.copy(muxConcurrency = concurrency) }
+    fun setAllowInsecure(allowInsecure: Boolean) = uiState.update { it.copy(allowInsecure = allowInsecure) }
+    fun setUdp(udp: Boolean) = uiState.update { it.copy(udp = udp) }
+    fun setFingerprint(fingerprint: String) = uiState.update { it.copy(fingerprint = fingerprint) }
+    fun setAlpn(alpn: String) = uiState.update { it.copy(alpn = alpn) }
+    fun setTcpFastOpen(tcpFastOpen: Boolean) = uiState.update { it.copy(tcpFastOpen = tcpFastOpen) }
 }

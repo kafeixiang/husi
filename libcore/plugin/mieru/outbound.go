@@ -25,6 +25,7 @@ import (
 	mierutp "github.com/enfein/mieru/v3/apis/trafficpattern"
 	mierupb "github.com/enfein/mieru/v3/pkg/appctl/appctlpb"
 	"github.com/xchacha20-poly1305/husi/libcore/v2/plugin/pluginoption"
+	"golang.org/x/exp/collection/set"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -351,14 +352,14 @@ func parseMieruOptions(options pluginoption.MieruOutboundOptions) (*parsedMieruO
 		transportProtocol: transportProtocol,
 	}
 
-	boundPorts := make(map[int32]bool)
+	boundPorts := set.Of[int32]()
 	if options.ServerPort != 0 {
 		port := int32(options.ServerPort)
 		parsed.portBindings = append(parsed.portBindings, &mierupb.PortBinding{
 			Port:     new(port),
 			Protocol: transportProtocol,
 		})
-		boundPorts[port] = true
+		boundPorts.Insert(port)
 	}
 	for _, rawPR := range options.ServerPortRanges {
 		pr := strings.TrimSpace(rawPR)
@@ -377,12 +378,11 @@ func parseMieruOptions(options pluginoption.MieruOutboundOptions) (*parsedMieruO
 		}
 		if begin == end && !strings.Contains(pr, "-") {
 			port := int32(begin)
-			if !boundPorts[port] {
+			if boundPorts.Insert(port) {
 				parsed.portBindings = append(parsed.portBindings, &mierupb.PortBinding{
 					Port:     new(port),
 					Protocol: transportProtocol,
 				})
-				boundPorts[port] = true
 			}
 		} else {
 			parsed.portBindings = append(parsed.portBindings, &mierupb.PortBinding{

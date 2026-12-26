@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalStdlibApi::class)
 
 package fr.husi.compose
 
@@ -306,7 +306,7 @@ fun CapsuleHeader(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val appBarContainerColor = husiAppBarContainerColor(scrollBehavior)
-    val themedTopBarColor = if (isThemedTopBarEnabled()) appBarContainerColor else null
+    val themedTopBarColor = ifOrNull(isThemedTopBarEnabled()) { appBarContainerColor }
     Column(
         modifier = modifier
             .fillMaxWidth()

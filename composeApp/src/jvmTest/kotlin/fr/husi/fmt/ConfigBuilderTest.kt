@@ -3227,6 +3227,7 @@ class ConfigBuilderTest : HusiKoinTest() {
     fun `buildConfig should bypass unprotected plugin processes only with Linux tun auto redirect`() = runBlocking {
         DataStore.providerMieru.set(ProtocolProvider.PLUGIN)
         if (!PlatformInfo.isLinux) return@runBlocking
+        DataStore.providerMieru.set(ProtocolProvider.PLUGIN)
         DataStore.serviceMode.set(Key.MODE_VPN)
         DataStore.tunAutoRedirect.set(true)
 
